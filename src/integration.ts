@@ -7,8 +7,9 @@ import {
   type Frame,
   type Rect,
 } from "./model";
-import { buildAtlas, blob, canvas, edited } from "./render";
+import { buildGameAtlas, blob, canvas, edited } from "./render";
 import { drawScene } from "./scene";
+import { fixedAtlas, gameProfile, type Geometry } from "./spriteProfile";
 const names: Record<string, string> = {
   IDLE: "Idle",
   WALKING: "Running",
@@ -27,14 +28,33 @@ export function gamePath(c: Clip) {
     "sprite/" + char + "/" + char + (names[c.name] ?? slug(c.name)) + ".png"
   );
 }
-export function metadata(c: Clip, path: string, cols: number) {
-  const l = atlasLayout(c.frames, cols);
+export function metadata(
+  c: Clip,
+  path: string,
+  cols: number,
+  geometry?: Geometry[],
+) {
+  const l = fixedAtlas(c, cols);
   const activeFrames = c.frames.flatMap((f, i) => (f.attack ? [i] : []));
-  const box = (f: Frame, r?: Rect) =>
-    r ? { x: r.x - f.px, y: r.y - f.py, width: r.w, height: r.h } : null;
+  const box = (f: Frame, r?: Rect) => {
+    const g = geometry?.[c.frames.indexOf(f)];
+    return r
+      ? g
+        ? {
+            x: g.x + r.x * g.scale - 64,
+            y: g.y + r.y * g.scale - 128 + l.offsetY,
+            width: r.w * g.scale,
+            height: r.h * g.scale,
+          }
+        : { x: r.x - f.px, y: r.y - f.py, width: r.w, height: r.h }
+      : null;
+  };
   return {
     character: c.character,
     state: c.name,
+    cellWidth: 128,
+    cellHeight: 128,
+    renderScale: gameProfile(c.character).scale,
     spriteKey: slug(c.character) + "-" + slug(c.name),
     config: {
       path: "/" + path,
@@ -53,7 +73,7 @@ export function metadata(c: Clip, path: string, cols: number) {
     },
     frames: c.frames.map((f, i) => ({
       index: i,
-      pivot: { x: f.px, y: f.py },
+      pivot: { x: 64, y: 128 - l.offsetY },
       hitbox: box(f, f.hit),
       attack: box(f, f.attack),
     })),
@@ -69,9 +89,9 @@ export async function exportGame(p: Project, cols: number, phase: number) {
     if (used.has(path))
       throw Error("Animações duplicadas: " + c.character + " / " + c.name);
     used.add(path);
-    const a = await buildAtlas(c.frames, p.assets, cols);
+    const a = await buildGameAtlas(c, p.assets, c.frames.length);
     z.file("public/" + path, await blob(a.canvas));
-    animations.push(metadata(c, path, cols));
+    animations.push(metadata(c, path, a.layout.cols, a.geometry));
   }
   const s = p.scene,
     layerFiles = [];

@@ -41,3 +41,58 @@ test("move does not mutate", () => {
   assert.deepEqual(a, [1, 2, 3]);
 });
 test("atlas rejects empty", () => assert.throws(() => atlasLayout([], 2)));
+
+import {
+  gameProfile,
+  fixedAtlas,
+  normalizedGeometry,
+} from "../src/spriteProfile.ts";
+import { newClip } from "../src/model.ts";
+test("game profiles use 128px cells and original engine scales", () => {
+  assert.equal(gameProfile("Protagonista").scale, 1.2);
+  assert.equal(gameProfile("bossOne").scale, 1.5);
+  assert.equal(gameProfile("bossTwo").scale, 2);
+  const clip = {
+    ...newClip(),
+    frames: grid({ id: "s", name: "sheet", data: "", w: 2560, h: 128 }, 20, 1),
+  };
+  const a = fixedAtlas(clip);
+  assert.equal(a.w, 128);
+  assert.equal(a.h, 128);
+  assert.equal(a.cols, 20);
+  assert.equal(a.rows, 1);
+  assert.equal(a.offsetY, 3);
+});
+test("original 128px cells retain exact scale and position", () => {
+  const clip = {
+    ...newClip(),
+    frames: grid({ id: "s", name: "sheet", data: "", w: 2560, h: 128 }, 20, 1),
+  };
+  const gs = normalizedGeometry(
+    clip,
+    clip.frames.map(() => ({ x: 41, y: 2, w: 46, h: 126 })),
+  );
+  assert.equal(gs[0].scale, 1);
+  assert.equal(gs[0].x, 0);
+  assert.equal(gs[0].y, 0);
+});
+test("shared fit preserves pose size and anchors visible feet", () => {
+  const a = { id: "a", name: "a", data: "", w: 512, h: 512 };
+  const clip = {
+    ...newClip(),
+    frames: [
+      frameFrom(a, { x: 0, y: 0, w: 512, h: 512 }),
+      frameFrom(a, { x: 0, y: 0, w: 512, h: 512 }),
+    ],
+    fitMode: "shared" as const,
+  };
+  const bounds = [
+    { x: 100, y: 20, w: 200, h: 400 },
+    { x: 100, y: 200, w: 240, h: 200 },
+  ];
+  const gs = normalizedGeometry(clip, bounds);
+  assert.equal(gs[0].scale, gs[1].scale);
+  assert.equal(gs[0].y + (bounds[0].y + bounds[0].h) * gs[0].scale, 128);
+  assert.equal(gs[1].y + (bounds[1].y + bounds[1].h) * gs[1].scale, 128);
+  assert.equal(gs[1].scale * bounds[1].h, 63);
+});

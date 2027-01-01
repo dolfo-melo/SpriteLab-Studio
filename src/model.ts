@@ -22,6 +22,9 @@ export type Frame = {
   px: number;
   py: number;
   edit: Edit;
+  scalePercent?: number;
+  offsetX?: number;
+  offsetY?: number;
   hit?: Rect;
   attack?: Rect;
 };
@@ -44,6 +47,8 @@ export type Clip = {
   fps: number;
   loop: boolean;
   frames: Frame[];
+  fitMode?: "shared" | "individual" | "original";
+  targetHeight?: number;
 };
 export type Scene = {
   name: string;

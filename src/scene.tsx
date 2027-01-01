@@ -9,8 +9,16 @@ import {
   type Layer,
   type Scene,
 } from "./model";
-import { edited, renderFrame, canvas, blob, download } from "./render";
+import {
+  edited,
+  renderFrame,
+  renderGameFrame,
+  canvas,
+  blob,
+  download,
+} from "./render";
 import { Num, Slider, Edits, Surface, type Change } from "./main";
+import { gameProfile } from "./spriteProfile";
 const layerCache = new Map<string, Promise<HTMLCanvasElement>>();
 function layerImage(a: Asset, l: Layer) {
   const key = JSON.stringify([a.id, l.edit]);
@@ -42,8 +50,20 @@ export async function drawScene(
     g.drawImage(await layerImage(a, l), l.x - camera * l.depth, l.y, l.w, l.h);
   }
   if (frame) {
-    let c = await renderFrame(frame, p.assets);
-    g.drawImage(c, s.characterX - frame.px, s.characterY - frame.py);
+    const clip = p.clips.find((c) => c.frames.some((f) => f.id === frame.id));
+    if (clip) {
+      const c = (await renderGameFrame(clip, frame, p.assets)).canvas,
+        profile = gameProfile(clip.character);
+      const sx = (profile.scale * s.width) / 800,
+        sy = (profile.scale * s.height) / 600;
+      g.drawImage(
+        c,
+        s.characterX - 64 * sx,
+        s.characterY - (128 - profile.offsetY) * sy,
+        128 * sx,
+        128 * sy,
+      );
+    }
   }
   g.restore();
 }

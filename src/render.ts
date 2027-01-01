@@ -133,3 +133,85 @@ export async function download(b: Blob, name: string) {
 }
 export const json = (o: unknown) =>
   new Blob([JSON.stringify(o, null, 2)], { type: "application/json" });
+
+// Fixed-cell rendering shared by preview, individual PNG and atlas export.
+import {
+  CELL,
+  fixedAtlas,
+  normalizedGeometry,
+  type Geometry,
+} from "./spriteProfile";
+import type { Clip } from "./model";
+const boundsCache = new WeakMap<HTMLCanvasElement, Rect>();
+function alphaBounds(c: HTMLCanvasElement): Rect {
+  const cached = boundsCache.get(c);
+  if (cached) return cached;
+  const d = c
+    .getContext("2d", { willReadFrequently: true })!
+    .getImageData(0, 0, c.width, c.height).data;
+  let l = c.width,
+    t = c.height,
+    r = -1,
+    b = -1;
+  for (let y = 0; y < c.height; y++)
+    for (let x = 0; x < c.width; x++)
+      if (d[(y * c.width + x) * 4 + 3] > 32) {
+        l = Math.min(l, x);
+        t = Math.min(t, y);
+        r = Math.max(r, x);
+        b = Math.max(b, y);
+      }
+  const rect =
+    r < l
+      ? { x: 0, y: 0, w: c.width, h: c.height }
+      : { x: l, y: t, w: r - l + 1, h: b - t + 1 };
+  boundsCache.set(c, rect);
+  return rect;
+}
+const geometryCache = new WeakMap<Clip, Promise<Geometry[]>>();
+export function clipGeometry(clip: Clip, assets: Asset[]) {
+  let result = geometryCache.get(clip);
+  if (!result) {
+    result = (async () => {
+      const bounds: Rect[] = [];
+      for (const f of clip.frames)
+        bounds.push(alphaBounds(await renderFrame(f, assets)));
+      return normalizedGeometry(clip, bounds);
+    })();
+    geometryCache.set(clip, result);
+  }
+  return result;
+}
+export async function renderGameFrame(clip: Clip, f: Frame, assets: Asset[]) {
+  const idx = clip.frames.findIndex((v) => v.id === f.id);
+  const geom = (await clipGeometry(clip, assets))[idx];
+  if (!geom) throw Error("Frame não encontrado");
+  const original = await renderFrame(f, assets),
+    c = canvas(CELL, CELL),
+    g = c.getContext("2d")!;
+  g.imageSmoothingEnabled = true;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(
+    original,
+    geom.x,
+    geom.y,
+    original.width * geom.scale,
+    original.height * geom.scale,
+  );
+  return { canvas: c, geometry: geom };
+}
+export async function buildGameAtlas(
+  clip: Clip,
+  assets: Asset[],
+  cols?: number,
+) {
+  const l = fixedAtlas(clip, cols),
+    c = canvas(l.w * l.cols, l.h * l.rows),
+    g = c.getContext("2d")!;
+  for (let i = 0; i < clip.frames.length; i++) {
+    const f = await renderGameFrame(clip, clip.frames[i], assets);
+    const p = l.positions[i];
+    g.drawImage(f.canvas, p.x, p.y);
+  }
+  return { canvas: c, layout: l, geometry: await clipGeometry(clip, assets) };
+}

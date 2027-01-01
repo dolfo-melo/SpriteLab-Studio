@@ -49,19 +49,56 @@ await page
   .locator(".assetlist button")
   .filter({ hasText: "test.png" })
   .waitFor();
-await page.getByRole("button", { name: "Editar sprite", exact: true }).click();
-await page.getByLabel("Colunas", { exact: true }).fill("2");
-await page.getByRole("button", { name: "Dividir grade" }).click();
-await page.getByRole("heading", { name: "Animation Lab" }).waitFor();
-assert.equal(await page.locator(".timeline button").count(), 2);
+const nav = page.getByRole("navigation", { name: "Módulos" });
+await nav.getByRole("button", { name: "Animação", exact: true }).click();
+
+await page.getByRole("button", { name: "Continuar: Importar" }).click();
+await page.locator("input[type=file]").setInputFiles([
+  {
+    name: "frame10.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  },
+  {
+    name: "frame2.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  },
+]);
+await page.getByText("2 frames na animação", { exact: true }).waitFor();
+assert.match(
+  await page.locator(".workflow-frames button").first().innerText(),
+  /frame2/,
+);
+await page.getByRole("button", { name: "Continuar: Organizar" }).click();
+assert.equal(await page.locator(".workflow-frames button").count(), 2);
 await page.getByRole("button", { name: "Duplicar" }).click();
-assert.equal(await page.locator(".timeline button").count(), 3);
+assert.equal(await page.locator(".workflow-frames button").count(), 3);
 await page.getByTitle("Desfazer").click();
-assert.equal(await page.locator(".timeline button").count(), 2);
+assert.equal(await page.locator(".workflow-frames button").count(), 2);
 await page.getByTitle("Refazer").click();
-assert.equal(await page.locator(".timeline button").count(), 3);
-await page.getByRole("button", { name: "Ajustar frame selecionado" }).click();
+assert.equal(await page.locator(".workflow-frames button").count(), 3);
+await page.getByRole("button", { name: "Continuar: Ajustar" }).click();
+await page.getByText("Pivô e hitboxes", { exact: true }).click();
 await page.getByText("Ataque ativo (vermelho)").click();
+await page.getByRole("button", { name: "Continuar: Sincronizar" }).click();
+await page.getByText("Visualizar escala no jogo (800 × 600)").click();
+await page.getByRole("button", { name: "Continuar: Exportar" }).click();
+let frameDownload = page.waitForEvent("download");
+await page.getByRole("button", { name: "Frame PNG", exact: true }).click();
+const frameBytes = await fs.readFile(await (await frameDownload).path());
+assert.equal(frameBytes.readUInt32BE(16), 128);
+assert.equal(frameBytes.readUInt32BE(20), 128);
+let sheetDownload = page.waitForEvent("download");
+await page.getByRole("button", { name: "Exportar sheet + JSON" }).click();
+const sheetZip = await JSZip.loadAsync(
+  await fs.readFile(await (await sheetDownload).path()),
+);
+const sheet = await sheetZip
+  .file(Object.keys(sheetZip.files).find((x) => x.endsWith(".png")))
+  .async("nodebuffer");
+assert.equal(sheet.readUInt32BE(16), 384);
+assert.equal(sheet.readUInt32BE(20), 128);
 assert.equal(await page.locator(".assetlist").count(), 0);
 await page
   .getByRole("button", { name: "Background", exact: true })
@@ -77,13 +114,13 @@ await page.locator(".surface").click();
 await page.getByLabel("Ferramenta de toque").selectOption("collision");
 await page.locator(".surface").click();
 await page
-  .getByRole("navigation")
+  .getByRole("navigation", { name: "Módulos" })
   .getByRole("button", { name: "IA", exact: true })
   .click();
 await page.getByRole("button", { name: "Salvar na biblioteca" }).click();
 assert.equal(await page.locator(".savedPrompt").count(), 1);
 await page
-  .getByRole("navigation")
+  .getByRole("navigation", { name: "Módulos" })
   .getByRole("button", { name: "Exportação", exact: true })
   .click();
 await page
@@ -98,6 +135,10 @@ assert(z.file("public/background/phaseOneBackground.png"));
 assert(Object.keys(z.files).some((x) => /^scene\/layers\/.*\.png$/.test(x)));
 let m = JSON.parse(await z.file("spritelab-manifest.json").async("string"));
 assert.equal(m.animations[0].config.frameCount, 3);
+assert.equal(m.animations[0].cellWidth, 128);
+assert.equal(m.animations[0].cellHeight, 128);
+assert.equal(m.animations[0].config.columns, 3);
+assert.equal(m.animations[0].config.offsetY, 3);
 assert.equal(m.scene.spawns.length, 1);
 assert.equal(m.scene.collisions.length, 1);
 await page.waitForTimeout(550);
@@ -121,7 +162,7 @@ for (const size of [
     "Exportação",
   ]) {
     await page
-      .getByRole("navigation")
+      .getByRole("navigation", { name: "Módulos" })
       .getByRole("button", { name: tab, exact: true })
       .click();
     assert.equal(await page.locator("main>.workspace").count(), 1);
