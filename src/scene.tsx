@@ -107,304 +107,308 @@ export function SceneEditor({
         </div>
         <span className="tag">V0.2</span>
       </div>
-      <div className="stage">
-        <Surface
-          ratio={s.width / s.height}
-          draw={async (g, w, h) => {
-            await drawScene(
-              p,
-              g,
-              w,
-              h,
-              camera,
-              mode === "Composição" && showCharacter ? frame : undefined,
-            );
-            if (mode === "Composição") {
-              g.save();
-              g.scale(w / s.width, h / s.height);
-              g.lineWidth = 3;
-              g.strokeStyle = "#f3b461";
-              for (const r of s.collisions) {
-                g.fillStyle = "#f3b46133";
-                g.fillRect(r.x, r.y, r.w, r.h);
-                g.strokeRect(r.x, r.y, r.w, r.h);
-              }
-              for (const a of s.spawns) {
-                g.fillStyle = "#65e3b1";
-                g.beginPath();
-                g.arc(a.x, a.y, 9, 0, Math.PI * 2);
-                g.fill();
-                g.font = "18px sans-serif";
-                g.fillText(a.type, a.x + 12, a.y);
-              }
-              g.restore();
-            }
-          }}
-          onPoint={
-            mode === "Composição"
-              ? (x, y) =>
-                  update((s) => {
-                    let px = Math.round(x * s.width),
-                      py = Math.round(y * s.height);
-                    return tool === "spawn"
-                      ? {
-                          ...s,
-                          spawns: [
-                            ...s.spawns,
-                            { x: px, y: py, type: spawnType },
-                          ],
-                        }
-                      : tool === "collision"
-                        ? {
-                            ...s,
-                            collisions: [
-                              ...s.collisions,
-                              {
-                                x: px,
-                                y: py,
-                                w: Math.min(120, s.width - px),
-                                h: Math.min(80, s.height - py),
-                              },
-                            ],
-                          }
-                        : { ...s, characterX: px, characterY: py };
-                  })
-              : undefined
-          }
-        />
-      </div>
-      <div className="fields">
-        <label>
-          Nome do cenário
-          <input
-            value={s.name}
-            onChange={(e) => update((s) => ({ ...s, name: e.target.value }))}
-          />
-        </label>
-        <Num
-          label="Largura"
-          min={64}
-          max={4096}
-          value={s.width}
-          onChange={(width) => update((s) => ({ ...s, width }))}
-        />
-        <Num
-          label="Altura"
-          min={64}
-          max={2160}
-          value={s.height}
-          onChange={(height) => update((s) => ({ ...s, height }))}
-        />
-      </div>
-      <div className="toolbar">
-        <button disabled={!asset} className="primary" onClick={add}>
-          ＋ Camada da imagem selecionada
-        </button>
-        <button
-          onClick={() =>
-            run(async () => {
-              const c = canvas(s.width, s.height);
-              await drawScene(p, c.getContext("2d")!, s.width, s.height);
-              await download(await blob(c), "background.png");
-            })
-          }
-        >
-          Exportar PNG
-        </button>
-        <button
-          onClick={() =>
-            run(async () => {
-              const c = canvas(s.width, s.height);
-              await drawScene(p, c.getContext("2d")!, s.width, s.height);
-              await download(await blob(c, "image/webp"), "background.webp");
-            })
-          }
-        >
-          WebP
-        </button>
-      </div>
-      <Slider
-        label="Câmera / Parallax"
-        value={camera}
-        max={s.width}
-        onChange={setCamera}
-      />
-      {mode === "Composição" && (
-        <label className="check">
-          <input
-            type="checkbox"
-            checked={showCharacter}
-            onChange={(e) => setCharacter(e.target.checked)}
-          />{" "}
-          Personagem selecionado (toque para posicionar)
-        </label>
-      )}
-      {mode === "Composição" && (
-        <>
-          <h2>Marcadores de jogo</h2>
-          <div className="fields">
-            <label>
-              Ferramenta de toque
-              <select value={tool} onChange={(e) => setTool(e.target.value)}>
-                <option value="character">Posicionar personagem</option>
-                <option value="spawn">Adicionar spawn</option>
-                <option value="collision">Adicionar colisão</option>
-              </select>
-            </label>
-            <label>
-              Tipo de inimigo
-              <input
-                value={spawnType}
-                onChange={(e) => setSpawnType(e.target.value)}
-              />
-            </label>
-          </div>
-          {s.spawns.map((a, j) => (
-            <div className="strip" key={j}>
-              <span>{a.type}</span>
-              <Num
-                label="X"
-                value={a.x}
-                max={s.width}
-                onChange={(x) =>
-                  update((s) => ({
-                    ...s,
-                    spawns: s.spawns.map((v, i) => (i === j ? { ...v, x } : v)),
-                  }))
-                }
-              />
-              <Num
-                label="Y"
-                value={a.y}
-                max={s.height}
-                onChange={(y) =>
-                  update((s) => ({
-                    ...s,
-                    spawns: s.spawns.map((v, i) => (i === j ? { ...v, y } : v)),
-                  }))
-                }
-              />
-              <button
-                onClick={() =>
-                  update((s) => ({
-                    ...s,
-                    spawns: s.spawns.filter((_, i) => i !== j),
-                  }))
-                }
-              >
-                Excluir
-              </button>
-            </div>
-          ))}
-          {s.collisions.map((a, j) => (
-            <div className="strip" key={j}>
-              <span>Colisão {j + 1}</span>
-              {(["x", "y", "w", "h"] as const).map((k) => (
-                <Num
-                  key={k}
-                  label={k.toUpperCase()}
-                  min={k === "w" || k === "h" ? 1 : 0}
-                  value={a[k]}
-                  onChange={(v) =>
-                    update((s) => ({
-                      ...s,
-                      collisions: s.collisions.map((r, i) =>
-                        i === j ? { ...r, [k]: v } : r,
-                      ),
-                    }))
+      <div className="editor-grid scene-grid">
+        <div className="editor-preview">
+          <div className="stage">
+            <Surface
+              ratio={s.width / s.height}
+              draw={async (g, w, h) => {
+                await drawScene(
+                  p,
+                  g,
+                  w,
+                  h,
+                  camera,
+                  mode === "Composição" && showCharacter ? frame : undefined,
+                );
+                if (mode === "Composição") {
+                  g.save();
+                  g.scale(w / s.width, h / s.height);
+                  g.lineWidth = 3;
+                  g.strokeStyle = "#f3b461";
+                  for (const r of s.collisions) {
+                    g.fillStyle = "#f3b46133";
+                    g.fillRect(r.x, r.y, r.w, r.h);
+                    g.strokeRect(r.x, r.y, r.w, r.h);
                   }
-                />
-              ))}
-              <button
-                onClick={() =>
-                  update((s) => ({
-                    ...s,
-                    collisions: s.collisions.filter((_, i) => i !== j),
-                  }))
+                  for (const a of s.spawns) {
+                    g.fillStyle = "#65e3b1";
+                    g.beginPath();
+                    g.arc(a.x, a.y, 9, 0, Math.PI * 2);
+                    g.fill();
+                    g.font = "18px sans-serif";
+                    g.fillText(a.type, a.x + 12, a.y);
+                  }
+                  g.restore();
                 }
-              >
-                Excluir
-              </button>
-            </div>
-          ))}
-        </>
-      )}
-      <h2>Camadas</h2>
-      <div className="layerlist">
-        {s.layers.map((a, j) => (
-          <div
-            key={a.id}
-            className={a.id === l?.id ? "layer selected" : "layer"}
-          >
-            <button onClick={() => setLayer(a.id)}>
-              {j + 1}. {a.name}
-            </button>
-            <button
-              onClick={() =>
-                update((s) => ({
-                  ...s,
-                  layers: s.layers.map((k) =>
-                    k.id === a.id ? { ...k, visible: !k.visible } : k,
-                  ),
-                }))
+              }}
+              onPoint={
+                mode === "Composição"
+                  ? (x, y) =>
+                      update((s) => {
+                        let px = Math.round(x * s.width),
+                          py = Math.round(y * s.height);
+                        return tool === "spawn"
+                          ? {
+                              ...s,
+                              spawns: [
+                                ...s.spawns,
+                                { x: px, y: py, type: spawnType },
+                              ],
+                            }
+                          : tool === "collision"
+                            ? {
+                                ...s,
+                                collisions: [
+                                  ...s.collisions,
+                                  {
+                                    x: px,
+                                    y: py,
+                                    w: Math.min(120, s.width - px),
+                                    h: Math.min(80, s.height - py),
+                                  },
+                                ],
+                              }
+                            : { ...s, characterX: px, characterY: py };
+                      })
+                  : undefined
               }
-            >
-              {a.visible ? "Ocultar" : "Mostrar"}
-            </button>
-          </div>
-        ))}
-      </div>
-      {l && (
-        <>
-          <div className="toolbar">
-            <button
-              onClick={() =>
-                update((s) => ({ ...s, layers: move(s.layers, i, -1) }))
-              }
-            >
-              ↓ Atrás
-            </button>
-            <button
-              onClick={() =>
-                update((s) => ({ ...s, layers: move(s.layers, i, 1) }))
-              }
-            >
-              ↑ Frente
-            </button>
-            <button
-              onClick={() =>
-                update((s) => ({
-                  ...s,
-                  layers: s.layers.filter((a) => a.id !== l.id),
-                }))
-              }
-            >
-              Excluir camada
-            </button>
-          </div>
-          <div className="fields">
-            {(["x", "y", "w", "h"] as const).map((k) => (
-              <Num
-                key={k}
-                label={k.toUpperCase()}
-                min={k === "w" || k === "h" ? 1 : -8192}
-                value={l[k]}
-                onChange={(v) => updateLayer((l) => ({ ...l, [k]: v }))}
-              />
-            ))}
+            />
           </div>
           <Slider
-            label="Profundidade %"
-            value={Math.round(l.depth * 100)}
-            max={100}
-            onChange={(v) => updateLayer((l) => ({ ...l, depth: v / 100 }))}
+            label="Câmera / Parallax"
+            value={camera}
+            max={s.width}
+            onChange={setCamera}
           />
-          <Edits
-            edit={l.edit}
-            change={(edit) => updateLayer((l) => ({ ...l, edit }))}
-          />
-        </>
-      )}
+        </div>
+        <div className="editor-tools">
+          {mode === "Cenários" && (
+            <>
+              <h2>Configuração do background</h2>
+              <div className="fields">
+                <label>
+                  Nome do cenário
+                  <input
+                    value={s.name}
+                    onChange={(e) =>
+                      update((s) => ({ ...s, name: e.target.value }))
+                    }
+                  />
+                </label>
+                <Num
+                  label="Largura"
+                  min={64}
+                  max={4096}
+                  value={s.width}
+                  onChange={(width) => update((s) => ({ ...s, width }))}
+                />
+                <Num
+                  label="Altura"
+                  min={64}
+                  max={2160}
+                  value={s.height}
+                  onChange={(height) => update((s) => ({ ...s, height }))}
+                />
+              </div>
+              <div className="toolbar">
+                <button disabled={!asset} className="primary" onClick={add}>
+                  ＋ Camada da imagem selecionada
+                </button>
+              </div>
+            </>
+          )}
+          {mode === "Composição" && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={showCharacter}
+                onChange={(e) => setCharacter(e.target.checked)}
+              />{" "}
+              Personagem selecionado (toque para posicionar)
+            </label>
+          )}
+          {mode === "Composição" && (
+            <>
+              <h2>Marcadores de jogo</h2>
+              <div className="fields">
+                <label>
+                  Ferramenta de toque
+                  <select
+                    value={tool}
+                    onChange={(e) => setTool(e.target.value)}
+                  >
+                    <option value="character">Posicionar personagem</option>
+                    <option value="spawn">Adicionar spawn</option>
+                    <option value="collision">Adicionar colisão</option>
+                  </select>
+                </label>
+                <label>
+                  Tipo de inimigo
+                  <input
+                    value={spawnType}
+                    onChange={(e) => setSpawnType(e.target.value)}
+                  />
+                </label>
+              </div>
+              {s.spawns.map((a, j) => (
+                <div className="strip" key={j}>
+                  <span>{a.type}</span>
+                  <Num
+                    label="X"
+                    value={a.x}
+                    max={s.width}
+                    onChange={(x) =>
+                      update((s) => ({
+                        ...s,
+                        spawns: s.spawns.map((v, i) =>
+                          i === j ? { ...v, x } : v,
+                        ),
+                      }))
+                    }
+                  />
+                  <Num
+                    label="Y"
+                    value={a.y}
+                    max={s.height}
+                    onChange={(y) =>
+                      update((s) => ({
+                        ...s,
+                        spawns: s.spawns.map((v, i) =>
+                          i === j ? { ...v, y } : v,
+                        ),
+                      }))
+                    }
+                  />
+                  <button
+                    onClick={() =>
+                      update((s) => ({
+                        ...s,
+                        spawns: s.spawns.filter((_, i) => i !== j),
+                      }))
+                    }
+                  >
+                    Excluir
+                  </button>
+                </div>
+              ))}
+              {s.collisions.map((a, j) => (
+                <div className="strip" key={j}>
+                  <span>Colisão {j + 1}</span>
+                  {(["x", "y", "w", "h"] as const).map((k) => (
+                    <Num
+                      key={k}
+                      label={k.toUpperCase()}
+                      min={k === "w" || k === "h" ? 1 : 0}
+                      value={a[k]}
+                      onChange={(v) =>
+                        update((s) => ({
+                          ...s,
+                          collisions: s.collisions.map((r, i) =>
+                            i === j ? { ...r, [k]: v } : r,
+                          ),
+                        }))
+                      }
+                    />
+                  ))}
+                  <button
+                    onClick={() =>
+                      update((s) => ({
+                        ...s,
+                        collisions: s.collisions.filter((_, i) => i !== j),
+                      }))
+                    }
+                  >
+                    Excluir
+                  </button>
+                </div>
+              ))}
+            </>
+          )}
+          {mode === "Cenários" && (
+            <>
+              <h2>Camadas</h2>
+              <div className="layerlist">
+                {s.layers.map((a, j) => (
+                  <div
+                    key={a.id}
+                    className={a.id === l?.id ? "layer selected" : "layer"}
+                  >
+                    <button onClick={() => setLayer(a.id)}>
+                      {j + 1}. {a.name}
+                    </button>
+                    <button
+                      onClick={() =>
+                        update((s) => ({
+                          ...s,
+                          layers: s.layers.map((k) =>
+                            k.id === a.id ? { ...k, visible: !k.visible } : k,
+                          ),
+                        }))
+                      }
+                    >
+                      {a.visible ? "Ocultar" : "Mostrar"}
+                    </button>
+                  </div>
+                ))}
+              </div>
+              {l && (
+                <>
+                  <div className="toolbar">
+                    <button
+                      onClick={() =>
+                        update((s) => ({ ...s, layers: move(s.layers, i, -1) }))
+                      }
+                    >
+                      ↓ Atrás
+                    </button>
+                    <button
+                      onClick={() =>
+                        update((s) => ({ ...s, layers: move(s.layers, i, 1) }))
+                      }
+                    >
+                      ↑ Frente
+                    </button>
+                    <button
+                      onClick={() =>
+                        update((s) => ({
+                          ...s,
+                          layers: s.layers.filter((a) => a.id !== l.id),
+                        }))
+                      }
+                    >
+                      Excluir camada
+                    </button>
+                  </div>
+                  <div className="fields">
+                    {(["x", "y", "w", "h"] as const).map((k) => (
+                      <Num
+                        key={k}
+                        label={k.toUpperCase()}
+                        min={k === "w" || k === "h" ? 1 : -8192}
+                        value={l[k]}
+                        onChange={(v) => updateLayer((l) => ({ ...l, [k]: v }))}
+                      />
+                    ))}
+                  </div>
+                  <Slider
+                    label="Profundidade %"
+                    value={Math.round(l.depth * 100)}
+                    max={100}
+                    onChange={(v) =>
+                      updateLayer((l) => ({ ...l, depth: v / 100 }))
+                    }
+                  />
+                  <Edits
+                    edit={l.edit}
+                    change={(edit) => updateLayer((l) => ({ ...l, edit }))}
+                  />
+                </>
+              )}
+            </>
+          )}
+        </div>
+      </div>
     </>
   );
 }

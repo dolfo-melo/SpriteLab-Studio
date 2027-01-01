@@ -28,18 +28,21 @@ import {
   download,
   json,
   image,
+  canvas,
 } from "./render";
 import "./style.css";
-import { SceneEditor } from "./scene";
+import { SceneEditor, drawScene } from "./scene";
 import { AILab } from "./ai";
 import { exportGame } from "./integration";
 export type Change = (f: (p: Project) => Project) => void;
 const modules = [
+  "Biblioteca",
   "Sprites",
   "Animação",
-  "Cenários",
+  "Background",
   "Composição",
   "IA",
+  "Exportação",
 ] as const;
 type Module = (typeof modules)[number];
 const states = [
@@ -354,7 +357,9 @@ function App() {
     [future, setFuture] = useState<Project[]>([]),
     [ready, setReady] = useState(false),
     [status, setStatus] = useState("Abrindo projeto…"),
-    [tab, setTab] = useState<Module>("Sprites"),
+    [tab, setTab] = useState<Module>("Biblioteca"),
+    [spriteMode, setSpriteMode] = useState<"recorte" | "ajuste">("recorte"),
+    [query, setQuery] = useState(""),
     [assetId, setAsset] = useState(""),
     [crop, setCrop] = useState<Rect>({ x: 0, y: 0, w: 1, h: 1 }),
     [cols, setCols] = useState(4),
@@ -507,8 +512,55 @@ function App() {
       );
       await download(await z.generateAsync({ type: "blob" }), name + ".zip");
     });
+
+  const go = (m: Module) => {
+    setPlaying(false);
+    setTab(m);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+  const assetPicker = (
+    <label className="context-field">
+      Imagem ativa
+      <select
+        aria-label="Imagem ativa"
+        value={asset?.id ?? ""}
+        onChange={(e) => setAsset(e.target.value)}
+      >
+        {!p.assets.length && <option value="">Nenhuma imagem</option>}
+        {p.assets.map((a) => (
+          <option key={a.id} value={a.id}>
+            {a.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const clipPicker = (
+    <label className="context-field">
+      Animação ativa
+      <select
+        aria-label="Animação ativa"
+        value={clip.id}
+        onChange={(e) => change((q) => ({ ...q, active: e.target.value }))}
+      >
+        {p.clips.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.character} · {c.name} ({c.frames.length})
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const title = (name: string, desc: string) => (
+    <div className="sectionhead">
+      <div>
+        <h1>{name}</h1>
+        <p>{desc}</p>
+      </div>
+    </div>
+  );
   return (
-    <div className="app">
+    <div className="app studio">
       <header>
         <div className="brand">
           <span className="logo">SL</span>
@@ -534,520 +586,755 @@ function App() {
           >
             ↷ <span>Refazer</span>
           </button>
-          <button
-            onClick={() =>
-              run(() => download(json(p), "spritelab-project.json"))
-            }
-          >
-            Backup
-          </button>
         </div>
       </header>
-      <nav>
+
+      <nav aria-label="Módulos" className="modules">
         {modules.map((m, i) => (
           <button
             key={m}
+            aria-current={m === tab ? "page" : undefined}
             className={m === tab ? "current" : ""}
-            onClick={() => setTab(m)}
+            onClick={() => go(m)}
           >
-            <span>{["◫", "▶", "▧", "▱", "✦"][i]}</span>
-            {m}
+            <span className="navicon" aria-hidden="true">
+              {["▤", "◫", "▶", "▧", "▱", "✦", "↗"][i]}
+            </span>
+            <span>{m === "Sprites" ? "Ajuste de sprite" : m}</span>
           </button>
         ))}
       </nav>
-      <main>
-        <aside className="panel library">
-          <h2>
-            Biblioteca <span>{p.assets.length}</span>
-          </h2>
-          <label className="upload">
-            ＋ Importar imagens
-            <input
-              type="file"
-              multiple
-              accept="image/png,image/jpeg,image/webp"
-              disabled={busy || !ready}
-              onChange={(e) => {
-                if (e.target.files?.length) importFiles(e.target.files);
-                e.target.value = "";
-              }}
-            />
-          </label>
-          <div className="assetlist">
-            {p.assets.map((a) => (
-              <button
-                key={a.id}
-                className={asset?.id === a.id ? "selected" : ""}
-                onClick={() => setAsset(a.id)}
-              >
-                <img src={a.data} />
-                <span>
-                  {a.name}
-                  <small>
-                    {a.w} × {a.h}
-                  </small>
-                </span>
-              </button>
-            ))}
-          </div>
-          <h2>Catálogo de animações</h2>
-          <select
-            aria-label="Animação atual"
-            value={clip.id}
-            onChange={(e) => change((q) => ({ ...q, active: e.target.value }))}
-          >
-            {p.clips.map((c) => (
-              <option value={c.id} key={c.id}>
-                {c.character} · {c.name}
-              </option>
-            ))}
-          </select>
-          <button
-            onClick={() =>
-              change((q) => {
-                let c = newClip(clip.character);
-                return { ...q, clips: [...q.clips, c], active: c.id };
-              })
-            }
-          >
-            ＋ Nova animação
-          </button>
-          <button
-            disabled={p.clips.length === 1}
-            onClick={() =>
-              change((q) => {
-                const clips = q.clips.filter((c) => c.id !== clip.id);
-                return { ...q, clips, active: clips[0].id };
-              })
-            }
-          >
-            Excluir animação atual
-          </button>
-          <label>
-            Personagem
-            <input
-              value={clip.character}
-              onChange={(e) =>
-                updateClip((c) => ({ ...c, character: e.target.value }))
-              }
-            />
-          </label>
-          <label>
-            Estado
-            <select
-              value={clip.name}
-              onChange={(e) =>
-                updateClip((c) => ({ ...c, name: e.target.value }))
-              }
-            >
-              {states.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label className="upload secondary">
-            Restaurar backup
-            <input
-              type="file"
-              accept=".json"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f)
-                  run(async () => {
-                    const v = JSON.parse(await f.text());
-                    if (
-                      !Array.isArray(v.assets) ||
-                      !Array.isArray(v.clips) ||
-                      !v.clips.length ||
-                      !v.scene ||
-                      !Array.isArray(v.scene.layers) ||
-                      !Array.isArray(v.scene.spawns) ||
-                      !Array.isArray(v.scene.collisions) ||
-                      !Array.isArray(v.prompts) ||
-                      !v.clips.every((c: Clip) => Array.isArray(c.frames)) ||
-                      !v.clips.some((c: Clip) => c.id === v.active)
-                    )
-                      throw Error("Backup inválido");
-                    change(() => v);
-                  });
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </aside>
-        <section className="workspace">
-          {tab === "Sprites" ? (
-            <>
-              <div className="sectionhead">
-                <div>
-                  <h1>Sprite Workshop</h1>
-                  <p>
-                    Importe uma referência ou spritesheet e recorte os frames.
-                  </p>
-                </div>
-                <span className="tag">V0.1</span>
-              </div>
-              {asset ? (
-                <>
-                  <div className="stage">
-                    <SpriteSource a={asset} crop={crop} setCrop={setCrop} />
-                  </div>
-                  <div className="toolbar">
-                    <button
-                      className="primary"
-                      onClick={() => addFrames([frameFrom(asset, crop)])}
-                    >
-                      ＋ Recorte à timeline
-                    </button>
-                    <button
-                      onClick={() =>
-                        setCrop({ x: 0, y: 0, w: asset.w, h: asset.h })
-                      }
-                    >
-                      Imagem inteira
-                    </button>
-                  </div>
-                  <div className="fields">
-                    {(["x", "y", "w", "h"] as const).map((k) => (
-                      <Num
-                        key={k}
-                        label={k.toUpperCase()}
-                        value={crop[k]}
-                        onChange={(v) =>
-                          setCrop(
-                            normalizeRect(
-                              { ...crop, [k]: v },
-                              asset.w,
-                              asset.h,
-                            ),
-                          )
-                        }
-                      />
-                    ))}
-                  </div>
-                  <div className="strip">
-                    <Num
-                      label="Colunas"
-                      value={cols}
-                      min={1}
-                      max={64}
-                      onChange={setCols}
-                    />
-                    <Num
-                      label="Linhas"
-                      value={rows}
-                      min={1}
-                      max={64}
-                      onChange={setRows}
-                    />
-                    <button
-                      onClick={() => {
-                        try {
-                          addFrames(grid(asset, cols, rows));
-                        } catch (e) {
-                          setStatus(String(e));
-                        }
-                      }}
-                    >
-                      Dividir grade
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="empty checker">
-                  <b>◫</b>
-                  <h2>Seu primeiro sprite</h2>
-                  <p>
-                    Importe imagens do protagonista ou capangas para começar.
-                  </p>
-                  <label className="upload">
-                    ＋ Importar imagens
-                    <input
-                      type="file"
-                      multiple
-                      accept="image/png,image/jpeg,image/webp"
-                      disabled={busy || !ready}
-                      onChange={(e) => {
-                        if (e.target.files?.length) importFiles(e.target.files);
-                        e.target.value = "";
-                      }}
-                    />
-                  </label>
-                </div>
-              )}
-            </>
-          ) : tab === "Animação" ? (
-            <>
-              <div className="sectionhead">
-                <div>
-                  <h1>Animation Lab</h1>
-                  <p>
-                    {clip.character} / {clip.name} · {frames.length} frames
-                  </p>
-                </div>
-                <span className="tag">V0.1</span>
-              </div>
-              <div className="stage">
-                <FrameView
-                  frame={frame}
-                  previous={
-                    onion && !playing && selected > 0
-                      ? frames[selected - 1]
-                      : undefined
-                  }
-                  assets={p.assets}
-                  onPivot={(px, py) => updateFrame((f) => ({ ...f, px, py }))}
-                  boxes
+      <main className="studio-main">
+        {tab === "Biblioteca" ? (
+          <section className="workspace library-page">
+            {title(
+              "Biblioteca de assets",
+              "Importe e selecione as imagens do seu projeto.",
+            )}
+            <div className="library-toolbar">
+              <label className="upload">
+                ＋ Importar imagens
+                <input
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={busy || !ready}
+                  onChange={(e) => {
+                    if (e.target.files?.length) importFiles(e.target.files);
+                    e.target.value = "";
+                  }}
                 />
+              </label>
+              <label>
+                Pesquisar arquivos
+                <input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Nome da imagem"
+                />
+              </label>
+              <span className="count">{p.assets.length} imagens</span>
+            </div>
+            {p.assets.length ? (
+              <div className="assetlist asset-grid">
+                {p.assets
+                  .filter((a) =>
+                    a.name.toLowerCase().includes(query.toLowerCase()),
+                  )
+                  .map((a) => (
+                    <button
+                      key={a.id}
+                      aria-pressed={a.id === asset?.id}
+                      className={a.id === asset?.id ? "selected" : ""}
+                      onClick={() => setAsset(a.id)}
+                    >
+                      <img src={a.data} alt="" />
+                      <span>
+                        {a.name}
+                        <small>
+                          {a.w} × {a.h}
+                        </small>
+                      </span>
+                    </button>
+                  ))}
               </div>
-              <div className="toolbar">
+            ) : (
+              <div className="empty">
+                <span className="empty-icon">▤</span>
+                <h2>Nenhuma imagem importada</h2>
+                <p>Adicione PNG, JPG ou WebP para começar.</p>
+              </div>
+            )}
+            {p.assets.length > 0 &&
+              !p.assets.some((a) =>
+                a.name.toLowerCase().includes(query.toLowerCase()),
+              ) && <p>Nenhum resultado para a pesquisa.</p>}
+            {asset && (
+              <div className="selection-bar">
+                <div>
+                  <strong>{asset.name}</strong>
+                  <small>
+                    {asset.w} × {asset.h} px
+                  </small>
+                </div>
                 <button
                   className="primary"
-                  disabled={!frames.length}
                   onClick={() => {
-                    if (!playing && selected === frames.length - 1) setIdx(0);
-                    setPlaying(!playing);
+                    setSpriteMode("recorte");
+                    go("Sprites");
                   }}
                 >
-                  {playing ? "Ⅱ Pausar" : "▶ Reproduzir"}
+                  Editar sprite
                 </button>
-                <button onClick={() => setIdx(Math.max(0, selected - 1))}>
-                  ‹
+                <button onClick={() => go("Background")}>
+                  Usar no background
                 </button>
-                <button
-                  onClick={() =>
-                    setIdx(
-                      Math.max(0, Math.min(frames.length - 1, selected + 1)),
-                    )
-                  }
-                >
-                  ›
-                </button>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={onion}
-                    onChange={(e) => setOnion(e.target.checked)}
-                  />{" "}
-                  Onion skin
-                </label>
-                <label className="check">
-                  <input
-                    type="checkbox"
-                    checked={clip.loop}
-                    onChange={(e) =>
-                      updateClip((c) => ({ ...c, loop: e.target.checked }))
-                    }
-                  />{" "}
-                  Loop
-                </label>
               </div>
-              <Slider
-                label="FPS"
-                value={clip.fps}
-                min={1}
-                max={30}
-                onChange={(fps) => updateClip((c) => ({ ...c, fps }))}
-              />
-              <div className="timeline">
-                {frames.map((f, i) => (
+            )}
+          </section>
+        ) : tab === "Sprites" ? (
+          <section className="workspace">
+            {title(
+              "Ajuste de sprite",
+              "Recorte, transparência, cor, pivôs e hitboxes.",
+            )}
+            <div className="subtabs">
+              <button
+                aria-pressed={spriteMode === "recorte"}
+                onClick={() => setSpriteMode("recorte")}
+              >
+                Recorte / grade
+              </button>
+              <button
+                aria-pressed={spriteMode === "ajuste"}
+                onClick={() => setSpriteMode("ajuste")}
+              >
+                Ajustar frame
+              </button>
+            </div>
+            {spriteMode === "recorte" ? (
+              <>
+                <div className="context-row">
+                  {assetPicker}
+                  {clipPicker}
+                </div>
+                {asset ? (
+                  <div className="editor-grid">
+                    <div className="editor-preview">
+                      <div className="stage">
+                        <SpriteSource a={asset} crop={crop} setCrop={setCrop} />
+                      </div>
+                    </div>
+                    <div className="editor-tools">
+                      <h2>Área de recorte</h2>
+                      <p>Arraste na imagem para ajustar a seleção.</p>
+                      <div className="toolbar">
+                        <button
+                          className="primary"
+                          onClick={() => addFrames([frameFrom(asset, crop)])}
+                        >
+                          ＋ Recorte à timeline
+                        </button>
+                        <button
+                          onClick={() =>
+                            setCrop({ x: 0, y: 0, w: asset.w, h: asset.h })
+                          }
+                        >
+                          Imagem inteira
+                        </button>
+                      </div>
+                      <div className="fields">
+                        {(["x", "y", "w", "h"] as const).map((k) => (
+                          <Num
+                            key={k}
+                            label={k.toUpperCase()}
+                            value={crop[k]}
+                            onChange={(v) =>
+                              setCrop(
+                                normalizeRect(
+                                  { ...crop, [k]: v },
+                                  asset.w,
+                                  asset.h,
+                                ),
+                              )
+                            }
+                          />
+                        ))}
+                      </div>
+                      <div className="strip">
+                        <Num
+                          label="Colunas"
+                          value={cols}
+                          min={1}
+                          max={64}
+                          onChange={setCols}
+                        />
+                        <Num
+                          label="Linhas"
+                          value={rows}
+                          min={1}
+                          max={64}
+                          onChange={setRows}
+                        />
+                        <button
+                          onClick={() => {
+                            try {
+                              addFrames(grid(asset, cols, rows));
+                            } catch (e) {
+                              setStatus(String(e));
+                            }
+                          }}
+                        >
+                          Dividir grade
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="empty">
+                    <h2>Selecione uma imagem</h2>
+                    <button
+                      className="primary"
+                      onClick={() => go("Biblioteca")}
+                    >
+                      Abrir biblioteca
+                    </button>
+                  </div>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="context-row">
+                  {clipPicker}
+                  <label>
+                    Frame
+                    <select
+                      value={selected}
+                      onChange={(e) => setIdx(+e.target.value)}
+                      disabled={!frames.length}
+                    >
+                      {!frames.length && <option value={0}>Sem frames</option>}
+                      {frames.map((f, i) => (
+                        <option key={f.id} value={i}>
+                          Frame {i + 1}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+                {frame ? (
+                  <div className="editor-grid">
+                    <div className="editor-preview">
+                      <div className="stage">
+                        <FrameView
+                          frame={frame}
+                          assets={p.assets}
+                          onPivot={(px, py) =>
+                            updateFrame((f) => ({ ...f, px, py }))
+                          }
+                          boxes
+                        />
+                      </div>
+                      <p className="hint">
+                        Toque no preview para definir o pivô.
+                      </p>
+                      <div className="timeline">
+                        {frames.map((f, i) => (
+                          <button
+                            key={f.id}
+                            className={selected === i ? "selected" : ""}
+                            onClick={() => {
+                              setPlaying(false);
+                              setIdx(i);
+                            }}
+                          >
+                            <span>{String(i + 1).padStart(2, "0")}</span>
+                            <Thumb frame={f} assets={p.assets} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="editor-tools">
+                      <h2>Propriedades do frame</h2>
+                      <div className="fields">
+                        <Num
+                          label="Pivô X"
+                          value={Math.round(frame.px)}
+                          max={frame.crop.w}
+                          onChange={(px) => updateFrame((f) => ({ ...f, px }))}
+                        />
+                        <Num
+                          label="Pivô Y"
+                          value={Math.round(frame.py)}
+                          max={frame.crop.h}
+                          onChange={(py) => updateFrame((f) => ({ ...f, py }))}
+                        />
+                      </div>
+                      <Edits
+                        edit={frame.edit}
+                        change={(edit) => updateFrame((f) => ({ ...f, edit }))}
+                      />
+                      <h2>Hitboxes</h2>
+                      {(["hit", "attack"] as const).map((k) => (
+                        <div key={k} className="boxedit">
+                          <label className="check">
+                            <input
+                              type="checkbox"
+                              checked={!!frame[k]}
+                              onChange={(e) =>
+                                updateFrame((f) => ({
+                                  ...f,
+                                  [k]: e.target.checked
+                                    ? {
+                                        x: Math.round(f.crop.w / 4),
+                                        y: Math.round(f.crop.h / 4),
+                                        w: Math.max(
+                                          1,
+                                          Math.round(f.crop.w / 2),
+                                        ),
+                                        h: Math.max(
+                                          1,
+                                          Math.round(f.crop.h / 2),
+                                        ),
+                                      }
+                                    : undefined,
+                                }))
+                              }
+                            />
+                            {k === "hit"
+                              ? "Corpo (verde)"
+                              : "Ataque ativo (vermelho)"}
+                          </label>
+                          {frame[k] && (
+                            <div className="fields">
+                              {(["x", "y", "w", "h"] as const).map((n) => (
+                                <Num
+                                  key={n}
+                                  label={n.toUpperCase()}
+                                  value={frame[k]![n]}
+                                  min={n === "w" || n === "h" ? 1 : -8192}
+                                  onChange={(v) =>
+                                    updateFrame((f) => ({
+                                      ...f,
+                                      [k]: { ...f[k]!, [n]: v },
+                                    }))
+                                  }
+                                />
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="empty">
+                    <h2>Nenhum frame selecionado</h2>
+                    <button
+                      className="primary"
+                      onClick={() => setSpriteMode("recorte")}
+                    >
+                      Recortar imagem
+                    </button>
+                  </div>
+                )}
+              </>
+            )}
+          </section>
+        ) : tab === "Animação" ? (
+          <section className="workspace">
+            {title(
+              "Animation Lab",
+              "Monte sequências e controle a reprodução.",
+            )}
+            <div className="editor-grid">
+              <div className="editor-preview">
+                <div className="context-row">
+                  {clipPicker}
                   <button
-                    key={f.id}
-                    className={selected === i ? "selected" : ""}
                     onClick={() => {
-                      setPlaying(false);
-                      setIdx(i);
+                      setSpriteMode("recorte");
+                      go("Sprites");
                     }}
                   >
-                    <span>{String(i + 1).padStart(2, "0")}</span>
-                    <Thumb frame={f} assets={p.assets} />
+                    Adicionar frames
                   </button>
-                ))}
+                </div>
+                <div className="stage">
+                  <FrameView
+                    frame={frame}
+                    previous={
+                      onion && !playing && selected > 0
+                        ? frames[selected - 1]
+                        : undefined
+                    }
+                    assets={p.assets}
+                    boxes
+                  />
+                </div>
+                <div className="toolbar">
+                  <button
+                    className="primary"
+                    disabled={!frames.length}
+                    onClick={() => {
+                      if (!playing && selected === frames.length - 1) setIdx(0);
+                      setPlaying(!playing);
+                    }}
+                  >
+                    {playing ? "Ⅱ Pausar" : "▶ Reproduzir"}
+                  </button>
+                  <button onClick={() => setIdx(Math.max(0, selected - 1))}>
+                    ‹
+                  </button>
+                  <button
+                    onClick={() =>
+                      setIdx(
+                        Math.max(0, Math.min(frames.length - 1, selected + 1)),
+                      )
+                    }
+                  >
+                    ›
+                  </button>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={onion}
+                      onChange={(e) => setOnion(e.target.checked)}
+                    />{" "}
+                    Onion skin
+                  </label>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={clip.loop}
+                      onChange={(e) =>
+                        updateClip((c) => ({ ...c, loop: e.target.checked }))
+                      }
+                    />{" "}
+                    Loop
+                  </label>
+                </div>
+                <Slider
+                  label="FPS"
+                  value={clip.fps}
+                  min={1}
+                  max={30}
+                  onChange={(fps) => updateClip((c) => ({ ...c, fps }))}
+                />
+                <div className="timeline">
+                  {frames.map((f, i) => (
+                    <button
+                      key={f.id}
+                      className={selected === i ? "selected" : ""}
+                      onClick={() => {
+                        setPlaying(false);
+                        setIdx(i);
+                      }}
+                    >
+                      <span>{String(i + 1).padStart(2, "0")}</span>
+                      <Thumb frame={f} assets={p.assets} />
+                    </button>
+                  ))}
+                </div>
+                <div className="toolbar">
+                  <button
+                    disabled={!frame || selected === 0}
+                    onClick={() => {
+                      updateClip((c) => ({
+                        ...c,
+                        frames: move(c.frames, selected, -1),
+                      }));
+                      setIdx(selected - 1);
+                    }}
+                  >
+                    ← Mover
+                  </button>
+                  <button
+                    disabled={!frame || selected === frames.length - 1}
+                    onClick={() => {
+                      updateClip((c) => ({
+                        ...c,
+                        frames: move(c.frames, selected, 1),
+                      }));
+                      setIdx(selected + 1);
+                    }}
+                  >
+                    Mover →
+                  </button>
+                  <button
+                    disabled={!frame}
+                    onClick={() =>
+                      updateClip((c) => ({
+                        ...c,
+                        frames: [
+                          ...c.frames.slice(0, selected + 1),
+                          { ...frame, id: id() },
+                          ...c.frames.slice(selected + 1),
+                        ],
+                      }))
+                    }
+                  >
+                    Duplicar
+                  </button>
+                  <button
+                    disabled={!frame}
+                    onClick={() =>
+                      updateClip((c) => ({
+                        ...c,
+                        frames: c.frames.filter((_, i) => i !== selected),
+                      }))
+                    }
+                  >
+                    Excluir
+                  </button>
+                </div>
               </div>
-              <div className="toolbar">
+              <div className="editor-tools">
+                <h2>Catálogo de animações</h2>
                 <button
-                  disabled={!frame || selected === 0}
-                  onClick={() => {
-                    updateClip((c) => ({
-                      ...c,
-                      frames: move(c.frames, selected, -1),
-                    }));
-                    setIdx(selected - 1);
-                  }}
-                >
-                  ← Mover
-                </button>
-                <button
-                  disabled={!frame || selected === frames.length - 1}
-                  onClick={() => {
-                    updateClip((c) => ({
-                      ...c,
-                      frames: move(c.frames, selected, 1),
-                    }));
-                    setIdx(selected + 1);
-                  }}
-                >
-                  Mover →
-                </button>
-                <button
-                  disabled={!frame}
                   onClick={() =>
-                    updateClip((c) => ({
-                      ...c,
-                      frames: [
-                        ...c.frames.slice(0, selected + 1),
-                        { ...frame, id: id() },
-                        ...c.frames.slice(selected + 1),
-                      ],
-                    }))
+                    change((q) => {
+                      let c = newClip(clip.character);
+                      return { ...q, clips: [...q.clips, c], active: c.id };
+                    })
                   }
                 >
-                  Duplicar
+                  ＋ Nova animação
                 </button>
                 <button
-                  disabled={!frame}
+                  disabled={p.clips.length === 1}
                   onClick={() =>
-                    updateClip((c) => ({
-                      ...c,
-                      frames: c.frames.filter((_, i) => i !== selected),
-                    }))
+                    change((q) => {
+                      const clips = q.clips.filter((c) => c.id !== clip.id);
+                      return { ...q, clips, active: clips[0].id };
+                    })
                   }
                 >
-                  Excluir
+                  Excluir animação atual
+                </button>
+                <label>
+                  Personagem
+                  <input
+                    value={clip.character}
+                    onChange={(e) =>
+                      updateClip((c) => ({ ...c, character: e.target.value }))
+                    }
+                  />
+                </label>
+                <label>
+                  Estado
+                  <select
+                    value={clip.name}
+                    onChange={(e) =>
+                      updateClip((c) => ({ ...c, name: e.target.value }))
+                    }
+                  >
+                    {states.map((s) => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                </label>
+                <button
+                  disabled={!frame}
+                  onClick={() => {
+                    setSpriteMode("ajuste");
+                    go("Sprites");
+                  }}
+                >
+                  Ajustar frame selecionado
                 </button>
               </div>
-            </>
-          ) : tab === "Cenários" || tab === "Composição" ? (
+            </div>
+          </section>
+        ) : tab === "Background" || tab === "Composição" ? (
+          <section className="workspace">
+            {tab === "Background" && (
+              <div className="context-row">
+                {assetPicker}
+                <button onClick={() => go("Biblioteca")}>
+                  Abrir biblioteca
+                </button>
+              </div>
+            )}
+            {tab === "Composição" && (
+              <div className="context-row">{clipPicker}</div>
+            )}
             <SceneEditor
               p={p}
               change={change}
               asset={asset}
               frame={frame}
-              mode={tab}
+              mode={tab === "Background" ? "Cenários" : "Composição"}
               run={run}
             />
-          ) : (
+          </section>
+        ) : tab === "IA" ? (
+          <section className="workspace">
+            <div className="context-row">{assetPicker}</div>
             <AILab p={p} change={change} asset={asset} run={run} />
-          )}
-        </section>
-        <aside className="panel inspector">
-          <h2>Propriedades</h2>
-          {frame && tab === "Animação" ? (
-            <>
-              <div className="fields">
-                <Num
-                  label="Pivô X"
-                  value={Math.round(frame.px)}
-                  max={frame.crop.w}
-                  onChange={(px) => updateFrame((f) => ({ ...f, px }))}
-                />
-                <Num
-                  label="Pivô Y"
-                  value={Math.round(frame.py)}
-                  max={frame.crop.h}
-                  onChange={(py) => updateFrame((f) => ({ ...f, py }))}
-                />
-              </div>
-              <Edits
-                edit={frame.edit}
-                change={(edit) => updateFrame((f) => ({ ...f, edit }))}
-              />
-              <h2>Hitboxes</h2>
-              {(["hit", "attack"] as const).map((k) => (
-                <div key={k} className="boxedit">
-                  <label className="check">
-                    <input
-                      type="checkbox"
-                      checked={!!frame[k]}
-                      onChange={(e) =>
-                        updateFrame((f) => ({
-                          ...f,
-                          [k]: e.target.checked
-                            ? {
-                                x: Math.round(f.crop.w / 4),
-                                y: Math.round(f.crop.h / 4),
-                                w: Math.max(1, Math.round(f.crop.w / 2)),
-                                h: Math.max(1, Math.round(f.crop.h / 2)),
-                              }
-                            : undefined,
-                        }))
-                      }
-                    />
-                    {k === "hit" ? "Corpo (verde)" : "Ataque ativo (vermelho)"}
-                  </label>
-                  {frame[k] && (
-                    <div className="fields">
-                      {(["x", "y", "w", "h"] as const).map((n) => (
-                        <Num
-                          key={n}
-                          label={n.toUpperCase()}
-                          value={frame[k]![n]}
-                          min={n === "w" || n === "h" ? 1 : -8192}
-                          onChange={(v) =>
-                            updateFrame((f) => ({
-                              ...f,
-                              [k]: { ...f[k]!, [n]: v },
-                            }))
-                          }
-                        />
-                      ))}
+          </section>
+        ) : (
+          <section className="workspace">
+            {title(
+              "Exportação",
+              "Exporte seus assets ou salve um backup local.",
+            )}
+            <div className="export-grid">
+              <div className="editor-tools">
+                <h2>Sprite e animação</h2>
+                {clipPicker}
+                <label>
+                  Frame
+                  <select
+                    value={selected}
+                    onChange={(e) => setIdx(+e.target.value)}
+                    disabled={!frames.length}
+                  >
+                    {!frames.length && <option value={0}>Sem frames</option>}
+                    {frames.map((f, i) => (
+                      <option key={f.id} value={i}>
+                        Frame {i + 1}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {frame ? (
+                  <>
+                    <div className="toolbar">
+                      <button
+                        disabled={busy}
+                        onClick={() => output("image/png")}
+                      >
+                        PNG
+                      </button>
+                      <button
+                        disabled={busy}
+                        onClick={() => output("image/webp")}
+                      >
+                        WebP
+                      </button>
                     </div>
-                  )}
-                </div>
-              ))}
-              <h2>Exportar</h2>
-              <div className="toolbar">
-                <button disabled={busy} onClick={() => output("image/png")}>
-                  PNG
-                </button>
-                <button disabled={busy} onClick={() => output("image/webp")}>
-                  WebP
-                </button>
+                    <Num
+                      label="Colunas da sheet"
+                      value={atlasCols}
+                      min={1}
+                      max={64}
+                      onChange={setAtlasCols}
+                    />
+                    <button className="primary" disabled={busy} onClick={atlas}>
+                      Exportar sheet + JSON
+                    </button>
+                  </>
+                ) : (
+                  <p>Adicione frames para exportar uma animação.</p>
+                )}
               </div>
-              <Num
-                label="Colunas da sheet"
-                value={atlasCols}
-                min={1}
-                max={64}
-                onChange={setAtlasCols}
-              />
-              <button className="primary" disabled={busy} onClick={atlas}>
-                Exportar sheet + JSON
-              </button>
-            </>
-          ) : (
-            <p className="muted">
-              Selecione um frame na animação para ajustar cor, pivô e
-              exportação.
-            </p>
-          )}
-          <h2>Sunset Brawler</h2>
-          <Num
-            label="Fase do background"
-            value={phase}
-            min={1}
-            max={5}
-            onChange={setPhase}
-          />
-          <button
-            className="primary"
-            disabled={busy || !ready}
-            onClick={() =>
-              run(async () =>
-                download(
-                  await exportGame(p, atlasCols, phase),
-                  "sunset-brawler-assets.zip",
-                ),
-              )
-            }
-          >
-            Exportar pacote do jogo
-          </button>
-          <p className="muted">
-            Spritesheets em grade + configuração do SpriteManager. Metadados de
-            cena para integração manual.
-          </p>
-        </aside>
+              <div className="editor-tools">
+                <h2>Background</h2>
+                <p>
+                  {p.scene.width} × {p.scene.height} · {p.scene.layers.length}{" "}
+                  camadas
+                </p>
+                <div className="toolbar">
+                  {(["image/png", "image/webp"] as const).map((type) => (
+                    <button
+                      key={type}
+                      disabled={busy || !p.scene.layers.length}
+                      onClick={() =>
+                        run(async () => {
+                          const c = canvas(p.scene.width, p.scene.height);
+                          await drawScene(
+                            p,
+                            c.getContext("2d")!,
+                            c.width,
+                            c.height,
+                          );
+                          await download(
+                            await blob(c, type),
+                            type === "image/png"
+                              ? "background.png"
+                              : "background.webp",
+                          );
+                        })
+                      }
+                    >
+                      {type === "image/png" ? "PNG" : "WebP"}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="editor-tools">
+                <h2>Pacote Sunset Brawler</h2>
+                <Num
+                  label="Fase do background"
+                  value={phase}
+                  min={1}
+                  max={5}
+                  onChange={setPhase}
+                />
+                <button
+                  className="primary"
+                  disabled={busy || !ready}
+                  onClick={() =>
+                    run(async () =>
+                      download(
+                        await exportGame(p, atlasCols, phase),
+                        "sunset-brawler-assets.zip",
+                      ),
+                    )
+                  }
+                >
+                  Exportar pacote do jogo
+                </button>
+                <p className="muted">
+                  Spritesheets em grade + configuração do SpriteManager.
+                  Metadados de cena para integração manual.
+                </p>
+              </div>
+              <div className="editor-tools">
+                <h2>Backup do projeto</h2>
+                <button
+                  onClick={() =>
+                    run(() => download(json(p), "spritelab-project.json"))
+                  }
+                >
+                  Baixar backup JSON
+                </button>
+                <label className="upload secondary">
+                  Restaurar backup
+                  <input
+                    type="file"
+                    accept=".json"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f)
+                        run(async () => {
+                          const v = JSON.parse(await f.text());
+                          if (
+                            !Array.isArray(v.assets) ||
+                            !Array.isArray(v.clips) ||
+                            !v.clips.length ||
+                            !v.scene ||
+                            !Array.isArray(v.scene.layers) ||
+                            !Array.isArray(v.scene.spawns) ||
+                            !Array.isArray(v.scene.collisions) ||
+                            !Array.isArray(v.prompts) ||
+                            !v.clips.every((c: Clip) =>
+                              Array.isArray(c.frames),
+                            ) ||
+                            !v.clips.some((c: Clip) => c.id === v.active)
+                          )
+                            throw Error("Backup inválido");
+                          change(() => v);
+                        });
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+        )}
       </main>
       <footer role="status">
         <span className="dot" /> {busy ? "Processando…" : status}
@@ -1056,6 +1343,7 @@ function App() {
     </div>
   );
 }
+
 function Thumb({ frame, assets }: { frame: Frame; assets: Asset[] }) {
   const r = useRef<HTMLCanvasElement>(null);
   useEffect(() => {

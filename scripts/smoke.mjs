@@ -24,7 +24,7 @@ page.on("pageerror", (e) => errors.push(String(e)));
 console.log("goto");
 await page.goto("http://127.0.0.1:4173");
 await page.waitForTimeout(800);
-await page.getByRole("heading", { name: "Sprite Workshop" }).waitFor();
+await page.getByRole("heading", { name: "Biblioteca de assets" }).waitFor();
 const data = await page.evaluate(() => {
   let c = document.createElement("canvas");
   c.width = 128;
@@ -49,6 +49,7 @@ await page
   .locator(".assetlist button")
   .filter({ hasText: "test.png" })
   .waitFor();
+await page.getByRole("button", { name: "Editar sprite", exact: true }).click();
 await page.getByLabel("Colunas", { exact: true }).fill("2");
 await page.getByRole("button", { name: "Dividir grade" }).click();
 await page.getByRole("heading", { name: "Animation Lab" }).waitFor();
@@ -59,9 +60,11 @@ await page.getByTitle("Desfazer").click();
 assert.equal(await page.locator(".timeline button").count(), 2);
 await page.getByTitle("Refazer").click();
 assert.equal(await page.locator(".timeline button").count(), 3);
+await page.getByRole("button", { name: "Ajustar frame selecionado" }).click();
 await page.getByText("Ataque ativo (vermelho)").click();
+assert.equal(await page.locator(".assetlist").count(), 0);
 await page
-  .getByRole("button", { name: "Cenários", exact: false })
+  .getByRole("button", { name: "Background", exact: true })
   .first()
   .click();
 await page
@@ -74,11 +77,15 @@ await page.locator(".surface").click();
 await page.getByLabel("Ferramenta de toque").selectOption("collision");
 await page.locator(".surface").click();
 await page
-  .getByRole("button", { name: "IA", exact: false })
-  .filter({ hasText: "✦" })
+  .getByRole("navigation")
+  .getByRole("button", { name: "IA", exact: true })
   .click();
 await page.getByRole("button", { name: "Salvar na biblioteca" }).click();
 assert.equal(await page.locator(".savedPrompt").count(), 1);
+await page
+  .getByRole("navigation")
+  .getByRole("button", { name: "Exportação", exact: true })
+  .click();
 await page
   .getByRole("button", { name: "Exportar pacote do jogo" })
   .scrollIntoViewIfNeeded();
@@ -104,11 +111,29 @@ for (const size of [
   { width: 844, height: 390 },
 ]) {
   await page.setViewportSize(size);
-  for (const tab of ["Sprites", "Animação", "Cenários", "Composição"]) {
+  for (const tab of [
+    "Biblioteca",
+    "Ajuste de sprite",
+    "Animação",
+    "Background",
+    "Composição",
+    "IA",
+    "Exportação",
+  ]) {
     await page
       .getByRole("navigation")
-      .getByRole("button", { name: tab })
+      .getByRole("button", { name: tab, exact: true })
       .click();
+    assert.equal(await page.locator("main>.workspace").count(), 1);
+    if (tab !== "Biblioteca")
+      assert.equal(await page.locator(".assetlist").count(), 0);
+    if (tab !== "Exportação")
+      assert.equal(
+        await page
+          .getByRole("button", { name: "Exportar pacote do jogo" })
+          .count(),
+        0,
+      );
     assert(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= innerWidth + 2,
