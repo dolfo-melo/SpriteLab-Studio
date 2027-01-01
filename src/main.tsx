@@ -52,6 +52,7 @@ type Module = (typeof modules)[number];
 const states = [
   "IDLE",
   "WALKING",
+  "WALK",
   "ATTACKING_JAB",
   "ATTACKING_STRAIGHT",
   "WINDING_UP",
@@ -142,6 +143,7 @@ export function Edits({
         max={180}
         onChange={(v) => u("tolerance", v)}
       />
+      <Slider label="Fundo degradê pelas bordas (0 = desligado)" value={edit.edgeBackground ?? 0} max={120} onChange={(v) => u("edgeBackground", v)} />
       <Slider
         label="Brilho"
         value={edit.brightness}

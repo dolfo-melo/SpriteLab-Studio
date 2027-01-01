@@ -9,6 +9,7 @@ export type Asset = {
 export type Edit = {
   key: string;
   tolerance: number;
+  edgeBackground?: number;
   brightness: number;
   saturation: number;
   opacity: number;
@@ -82,7 +83,7 @@ export const newClip = (character = "Protagonista", name = "IDLE"): Clip => ({
   character,
   name,
   fps: 24,
-  loop: ["IDLE", "WALKING"].includes(name),
+  loop: ["IDLE", "WALKING", "WALK"].includes(name),
   frames: [],
 });
 export function initial(): Project {

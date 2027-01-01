@@ -57,6 +57,7 @@ export function gameTiming(c: Pick<Clip, "character" | "name">) {
   const counts: Record<string, number> = {
     IDLE: 24,
     WALKING: 12,
+    WALK: 12,
     ATTACKING_JAB: 8,
     ATTACKING_STRAIGHT: 10,
     WINDING_UP: 24,
@@ -71,6 +72,7 @@ export function gameTiming(c: Pick<Clip, "character" | "name">) {
   });
   const hints: Record<string, string> = {
     IDLE: "Respiração, balanço e retorno suave à pose inicial.",
+    WALK: "Passadas naturais em ritmo de caminhada.",
     WALKING: "Ciclo completo de passos, sem repetir a primeira pose no final.",
     ATTACKING_JAB: "Antecipação curta, impacto rápido e recuperação.",
     ATTACKING_STRAIGHT: "Preparação, extensão do braço e retorno à guarda.",
@@ -84,7 +86,7 @@ export function gameTiming(c: Pick<Clip, "character" | "name">) {
     fps: TARGET_FPS,
     suggestedFrames,
     duration: suggestedFrames / TARGET_FPS,
-    loop: ["IDLE", "WALKING"].includes(c.name),
+    loop: ["IDLE", "WALKING", "WALK"].includes(c.name),
     hint: hints[c.name] ?? "Ajuste a duração conforme a ação.",
     profile,
   };

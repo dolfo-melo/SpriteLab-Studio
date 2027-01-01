@@ -6,6 +6,7 @@ import {
   type Edit,
   type Rect,
 } from "./model";
+import { removeEdgeBackground } from "./smart";
 const images = new Map<string, Promise<HTMLImageElement>>();
 export function image(a: Asset) {
   let p = images.get(a.id);
@@ -46,10 +47,11 @@ export async function imported(file: File): Promise<Asset> {
 export async function edited(a: Asset, crop: Rect, e: Edit) {
   const i = await image(a),
     c = canvas(crop.w, crop.h),
-    g = c.getContext("2d", { willReadFrequently: e.tolerance > 0 })!;
+    g = c.getContext("2d", { willReadFrequently: e.tolerance > 0 || (e.edgeBackground ?? 0) > 0 })!;
   g.drawImage(i, crop.x, crop.y, crop.w, crop.h, 0, 0, c.width, c.height);
-  if (e.tolerance > 0) {
+  if (e.tolerance > 0 || (e.edgeBackground ?? 0) > 0) {
     const d = g.getImageData(0, 0, c.width, c.height);
+    if (e.edgeBackground) removeEdgeBackground(d.data, c.width, c.height, e.edgeBackground);
     keyPixels(d.data, e.key, e.tolerance);
     g.putImageData(d, 0, 0);
   }

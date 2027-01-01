@@ -14,6 +14,7 @@ import {
 } from "./model";
 import { imported, renderGameFrame } from "./render";
 import { SheetImport } from "./sheetImport";
+import { SmartImport } from "./smartImport";
 import { CELL, gameProfile, gameTiming, type FitMode } from "./spriteProfile";
 
 const steps = [
@@ -26,7 +27,8 @@ const steps = [
 ];
 const states = [
   ["IDLE", "Idle / Repouso"],
-  ["WALKING", "Caminhada / corrida"],
+  ["WALK", "Caminhada (Walk)"],
+  ["WALKING", "Corrida (Running)"],
   ["ATTACKING_JAB", "Soco rápido"],
   ["ATTACKING_STRAIGHT", "Soco direto"],
   ["WINDING_UP", "Especial"],
@@ -195,7 +197,7 @@ export function AnimationWorkflow({
   const [chosen, setChosen] = useState<string[]>([]),
     [applyAll, setApplyAll] = useState(false),
     [inGame, setInGame] = useState(false),
-    [importMode, setImportMode] = useState<"sheet" | "individual">("sheet");
+    [importMode, setImportMode] = useState<"sheet" | "individual" | "smart">("sheet");
   const frames = clip.frames,
     frame = frames[selected],
     profile = gameProfile(clip.character);
@@ -467,10 +469,23 @@ export function AnimationWorkflow({
             <h2>Importar frames</h2>
             {countGuide}
             <div className="toolbar import-mode" aria-label="Tipo de importação">
+              <button className={importMode === "smart" ? "selected" : ""} onClick={() => setImportMode("smart")}>Folha combinada</button>
               <button className={importMode === "sheet" ? "selected" : ""} onClick={() => setImportMode("sheet")}>Spritesheet</button>
               <button className={importMode === "individual" ? "selected" : ""} onClick={() => setImportMode("individual")}>Frames individuais</button>
             </div>
-            {importMode === "sheet" ? <SheetImport assets={p.assets} busy={busy} ready={ready} run={run} onAdd={(asset, newFrames) => {
+            {importMode === "smart" ? <SmartImport assets={p.assets} ready={ready} busy={busy} run={run} onAdd={(asset,groups)=>{
+              change(q=>{
+                const clips=[...q.clips];
+                let active=q.active;
+                for(const group of groups){
+                  const i=clips.findIndex(c=>c.character===clip.character&&c.name===group.state);
+                  if(i>=0){clips[i]={...clips[i],frames:[...clips[i].frames,...group.frames],fitMode:"shared"}; if(group===groups[0])active=clips[i].id;}
+                  else {const c=newClip(clip.character,group.state); c.frames=group.frames; c.fitMode="shared"; clips.push(c); if(group===groups[0])active=c.id;}
+                }
+                return {...q,clips,active,assets:q.assets.some(a=>a.id===asset.id)?q.assets:[...q.assets,asset]};
+              });
+              setIdx(0);
+            }} /> : importMode === "sheet" ? <SheetImport assets={p.assets} busy={busy} ready={ready} run={run} onAdd={(asset, newFrames) => {
               change(q => ({ ...q, assets: q.assets.some(a => a.id === asset.id) ? q.assets : [...q.assets,asset],
                 clips: q.clips.map(c => c.id === clip.id ? { ...c, frames: [...c.frames,...newFrames] } : c) }));
               setIdx(frames.length);

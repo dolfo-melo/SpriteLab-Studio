@@ -58,6 +58,27 @@ await page.getByText("0 / 8 frames sugeridos", { exact: true }).waitFor();
 await stateSelect.selectOption("IDLE");
 await page.getByText("0 / 24 frames sugeridos", { exact: true }).waitFor();
 await page.getByRole("button", { name: "Continuar: Importar" }).click();
+await page.getByRole("button", { name: "Folha combinada", exact: true }).click();
+const combined = await page.evaluate(()=>{
+  const c=document.createElement("canvas"); c.width=768;c.height=512;
+  const g=c.getContext("2d"); const gradient=g.createLinearGradient(0,0,768,0);
+  gradient.addColorStop(0,"#443322");gradient.addColorStop(1,"#887766");
+  g.fillStyle=gradient;g.fillRect(0,0,768,512);
+  g.fillStyle="#c0c6dd";
+  for(let y=0;y<7;y++)for(let x=0;x<8;x++)g.fillRect(45+x*83, y*72+12, 26,48);
+  return c.toDataURL().split(",")[1];
+});
+await page.getByLabel("Abrir folha combinada", { exact:true }).setInputFiles({name:"combined.png",mimeType:"image/png",buffer:Buffer.from(combined,"base64")});
+await page.getByRole("button", {name:"Idle · 7",exact:true}).waitFor();
+await page.getByRole("button", {name:"Jab · 8",exact:true}).click();
+await page.getByRole("button", {name:"Linha 5, pose 2",exact:true}).click();
+await page.getByRole("button", {name:"Excluir pose",exact:true}).click();
+await page.getByRole("button", {name:"Jab · 7",exact:true}).waitFor();
+await page.getByRole("button", {name:"Adicionar linhas restantes às animações",exact:true}).click();
+await page.getByText("7 frames na animação",{exact:true}).waitFor();
+await page.getByTitle("Desfazer").click();
+await page.getByText("0 frames na animação",{exact:true}).waitFor();
+await page.getByRole("button", { name: "Spritesheet", exact: true }).click();
 await page.getByRole("button", { name: "Spritesheet", exact: true }).waitFor();
 await page.getByLabel("Selecionar folha", { exact: true }).setInputFiles({
   name: "folha.png", mimeType: "image/png", buffer: Buffer.from(data, "base64"),

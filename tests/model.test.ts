@@ -127,3 +127,25 @@ test("spritesheet grid covers non-divisible image without crossing cell boundari
   assert.equal(r[7].y + r[7].h, 501);
   assert.equal(r[0].x + r[0].w, r[1].x);
 });
+
+import { estimateRowCuts, removeEdgeBackground, sheetTemplates } from "../src/smart.ts";
+test("smart cutter preserves independent row counts and covers row in reading order",()=>{
+  const w=160,h=40,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;data[i]=data[i+1]=data[i+2]=70+x/8;data[i+3]=255;
+    if(y>5&&y<35&&((x>12&&x<40)||(x>65&&x<98)||(x>121&&x<148)))data[i]=230;
+  }
+  const r=estimateRowCuts(data,w,h,{x:0,y:0,w,h},3);
+  assert.equal(r.length,3);assert.equal(r[0].x,0);assert.equal(r[2].x+r[2].w,w);
+  assert.equal(r[0].x+r[0].w,r[1].x);
+  assert.deepEqual(sheetTemplates[1].counts,[8,8,8,6,6,8,8]);
+});
+test("adaptive background removes a gradient while retaining foreground and enclosed colors",()=>{
+  const w=30,h=20,data=new Uint8ClampedArray(w*h*4);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const i=(y*w+x)*4;data[i]=70+x*2;data[i+1]=50+x;data[i+2]=35+x;data[i+3]=255;
+    if(x>=9&&x<=20&&y>=4&&y<=15&&!(x>=13&&x<=16&&y>=8&&y<=11)){data[i]=210;data[i+1]=180;data[i+2]=160;}
+  }
+  removeEdgeBackground(data,w,h,35);
+  assert.equal(data[3],0);assert.equal(data[(10*w+5)*4+3],0);assert.equal(data[(10*w+10)*4+3],255);assert.equal(data[(10*w+14)*4+3],255);
+});

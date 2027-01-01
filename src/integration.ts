@@ -13,6 +13,7 @@ import { fixedAtlas, gameProfile, type Geometry } from "./spriteProfile";
 const names: Record<string, string> = {
   IDLE: "Idle",
   WALKING: "Running",
+  WALK: "Walk",
   ATTACKING_JAB: "Jab",
   ATTACKING_STRAIGHT: "Straight",
   WINDING_UP: "Special",
