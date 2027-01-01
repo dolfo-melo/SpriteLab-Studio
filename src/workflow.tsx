@@ -13,6 +13,7 @@ import {
   type Asset,
 } from "./model";
 import { imported, renderGameFrame } from "./render";
+import { SheetImport } from "./sheetImport";
 import { CELL, gameProfile, gameTiming, type FitMode } from "./spriteProfile";
 
 const steps = [
@@ -193,7 +194,8 @@ export function AnimationWorkflow({
 }: Props) {
   const [chosen, setChosen] = useState<string[]>([]),
     [applyAll, setApplyAll] = useState(false),
-    [inGame, setInGame] = useState(false);
+    [inGame, setInGame] = useState(false),
+    [importMode, setImportMode] = useState<"sheet" | "individual">("sheet");
   const frames = clip.frames,
     frame = frames[selected],
     profile = gameProfile(clip.character);
@@ -464,6 +466,15 @@ export function AnimationWorkflow({
           <>
             <h2>Importar frames</h2>
             {countGuide}
+            <div className="toolbar import-mode" aria-label="Tipo de importação">
+              <button className={importMode === "sheet" ? "selected" : ""} onClick={() => setImportMode("sheet")}>Spritesheet</button>
+              <button className={importMode === "individual" ? "selected" : ""} onClick={() => setImportMode("individual")}>Frames individuais</button>
+            </div>
+            {importMode === "sheet" ? <SheetImport assets={p.assets} busy={busy} ready={ready} run={run} onAdd={(asset, newFrames) => {
+              change(q => ({ ...q, assets: q.assets.some(a => a.id === asset.id) ? q.assets : [...q.assets,asset],
+                clips: q.clips.map(c => c.id === clip.id ? { ...c, frames: [...c.frames,...newFrames] } : c) }));
+              setIdx(frames.length);
+            }} /> : <>
             <div className="editor-tools">
               <label className="upload">
                 ＋ Importar imagens para esta animação
@@ -480,9 +491,9 @@ export function AnimationWorkflow({
               </label>
               <p>
                 Arquivos individuais são adicionados em ordem natural do nome.
-                Para uma spritesheet, use recorte em grade.
+                Para uma folha de poses, use o modo Spritesheet.
               </p>
-              <button onClick={onCrop}>Recortar spritesheet / imagem</button>
+              <button onClick={onCrop}>Recorte manual avançado</button>
             </div>
             <h2>Usar imagens da biblioteca</h2>
             {p.assets.length ? (
@@ -523,6 +534,7 @@ export function AnimationWorkflow({
             ) : (
               <p>Nenhuma imagem na biblioteca.</p>
             )}
+            </>}
             <h2>{frames.length} frames na animação</h2>
             {frameList}
           </>

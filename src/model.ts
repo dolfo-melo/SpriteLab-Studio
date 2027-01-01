@@ -127,6 +127,20 @@ export function frameFrom(a: Asset, crop: Rect): Frame {
     edit: editDefaults(),
   };
 }
+// Rectangles in reading order; margins are symmetric, gaps are between cells.
+export function sheetRects(a: Pick<Asset, "w" | "h">, cols: number, rows: number, mx = 0, my = 0, gx = 0, gy = 0): Rect[] {
+  if (![cols, rows, mx, my, gx, gy].every(Number.isInteger) || cols < 1 || rows < 1 || cols > 64 || rows > 64 || cols * rows > 256 || Math.min(mx, my, gx, gy) < 0)
+    throw Error("Grade inválida (até 256 células).");
+  const w = a.w - 2 * mx - (cols - 1) * gx;
+  const h = a.h - 2 * my - (rows - 1) * gy;
+  if (w < cols || h < rows) throw Error("Reduza margens, espaços ou quantidade de células.");
+  return Array.from({ length: cols * rows }, (_, i) => {
+    const x = i % cols, y = Math.floor(i / cols);
+    const l = Math.floor(x * w / cols), t = Math.floor(y * h / rows);
+    return { x: mx + l + x * gx, y: my + t + y * gy,
+      w: Math.floor((x + 1) * w / cols) - l, h: Math.floor((y + 1) * h / rows) - t };
+  });
+}
 export function grid(a: Asset, cols: number, rows: number) {
   cols = clamp(Math.floor(cols), 1, Math.min(64, a.w));
   rows = clamp(Math.floor(rows), 1, Math.min(64, a.h));

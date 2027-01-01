@@ -112,3 +112,18 @@ test("24 FPS presets suggest action-specific counts and avoid forced loops", () 
   assert.equal(boss.suggestedFrames, 32);
   assert.equal(boss.loop, false);
 });
+
+import { sheetRects } from "../src/model.ts";
+test("spritesheet crops 256px poses in row-major order and respects margins and gaps", () => {
+  const rects = sheetRects({ w: 1044, h: 524 }, 4, 2, 4, 4, 4, 4);
+  assert.equal(rects.length, 8);
+  assert.deepEqual(rects[0], {x: 4, y: 4, w: 256, h: 256});
+  assert.deepEqual(rects[7], {x: 784, y: 264, w: 256, h: 256});
+  assert.throws(() => sheetRects({w: 10, h: 10}, 4, 2, 5, 5));
+});
+test("spritesheet grid covers non-divisible image without crossing cell boundaries", () => {
+  const r = sheetRects({w: 1001, h: 501}, 4, 2);
+  assert.equal(r[7].x + r[7].w, 1001);
+  assert.equal(r[7].y + r[7].h, 501);
+  assert.equal(r[0].x + r[0].w, r[1].x);
+});

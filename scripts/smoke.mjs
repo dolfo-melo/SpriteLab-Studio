@@ -58,6 +58,19 @@ await page.getByText("0 / 8 frames sugeridos", { exact: true }).waitFor();
 await stateSelect.selectOption("IDLE");
 await page.getByText("0 / 24 frames sugeridos", { exact: true }).waitFor();
 await page.getByRole("button", { name: "Continuar: Importar" }).click();
+await page.getByRole("button", { name: "Spritesheet", exact: true }).waitFor();
+await page.getByLabel("Selecionar folha", { exact: true }).setInputFiles({
+  name: "folha.png", mimeType: "image/png", buffer: Buffer.from(data, "base64"),
+});
+await page.getByRole("button", { name: "4 × 1", exact: true }).click();
+await page.getByRole("button", { name: "Célula 3", exact: true }).click();
+await page.getByRole("button", { name: "Célula 4", exact: true }).click();
+await page.getByRole("button", { name: "Adicionar 2 frames da folha", exact: true }).click();
+await page.getByText("2 frames na animação", { exact: true }).waitFor();
+await page.getByTitle("Desfazer").click();
+await page.getByText("0 frames na animação", { exact: true }).waitFor();
+await page.getByRole("button", { name: "Frames individuais", exact: true }).click();
+
 await page.locator("input[type=file]").setInputFiles([
   {
     name: "frame10.png",
