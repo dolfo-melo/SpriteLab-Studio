@@ -81,8 +81,8 @@ export const newClip = (character = "Protagonista", name = "IDLE"): Clip => ({
   id: id(),
   character,
   name,
-  fps: 12,
-  loop: true,
+  fps: 24,
+  loop: ["IDLE", "WALKING"].includes(name),
   frames: [],
 });
 export function initial(): Project {

@@ -289,6 +289,17 @@ export function AnimationWorkflow({
       ),
     }));
   const timing = gameTiming(clip);
+  const countGuide = (
+    <div className="timing-guide" aria-label="Quantidade sugerida de frames">
+      <strong>{frames.length} / {timing.suggestedFrames} frames sugeridos</strong>
+      <progress max={timing.suggestedFrames} value={Math.min(frames.length, timing.suggestedFrames)} />
+      <small>{frames.length < timing.suggestedFrames
+        ? `Faltam ${timing.suggestedFrames - frames.length} para a referência.`
+        : frames.length === timing.suggestedFrames
+          ? "Quantidade recomendada atingida."
+          : `${frames.length - timing.suggestedFrames} acima da referência; exportação permitida.`}</small>
+    </div>
+  );
   const nextDisabled =
     (step === 1 && !frames.length) || (step >= 2 && !frames.length);
   return (
@@ -413,37 +424,46 @@ export function AnimationWorkflow({
                 <select
                   value={clip.name}
                   onChange={(e) =>
-                    updateClip((c) => ({ ...c, name: e.target.value }))
+                    updateClip((c) => {
+                      const name = e.target.value;
+                      const preset = gameTiming({ ...c, name });
+                      return { ...c, name, fps: preset.fps, loop: preset.loop };
+                    })
                   }
                 >
                   {states.map(([key, label]) => (
                     <option key={key} value={key}>
-                      {label}
+                      {label} · {gameTiming({ ...clip, name: key }).suggestedFrames} frames
                     </option>
                   ))}
                 </select>
               </label>
             </div>
             <div className="editor-tools">
-              <h2>Referência do jogo</h2>
+              <h2>Referência de animação · 24 FPS</h2>
               <div className="game-spec">
                 <strong>128 × 128 px</strong>
                 <small>Célula individual</small>
                 <strong>{profile.scale.toFixed(1)}×</strong>
                 <small>Escala no engine</small>
-                <strong>{profile.frames}</strong>
-                <small>Frames por sheet de referência</small>
+                <strong>{timing.suggestedFrames}</strong>
+                <small>Frames sugeridos</small>
+                <strong>{timing.duration.toFixed(2)} s</strong>
+                <small>Duração sugerida a 24 FPS</small>
               </div>
-              <p>
-                Os frames exportados mantêm o tamanho real. O zoom do preview
-                não altera a exportação.
-              </p>
+              <p>{timing.hint} {timing.loop ? "Em loop." : "Uma execução."}</p>
+              <p className="muted">Sheet atual do jogo: {profile.frames} frames. A sugestão é uma meta de produção, não um limite de importação.</p>
+              {countGuide}
+              <button onClick={() => updateClip((c) => ({ ...c, fps: timing.fps, loop: timing.loop }))}>
+                Aplicar padrão 24 FPS
+              </button>
             </div>
           </div>
         )}
         {step === 1 && (
           <>
             <h2>Importar frames</h2>
+            {countGuide}
             <div className="editor-tools">
               <label className="upload">
                 ＋ Importar imagens para esta animação
@@ -510,6 +530,7 @@ export function AnimationWorkflow({
         {step === 2 && (
           <>
             <h2>Organizar frames</h2>
+            {countGuide}
             <div className="editor-grid">
               <div className="editor-preview">
                 <div className="stage">
@@ -792,6 +813,8 @@ export function AnimationWorkflow({
             </div>
             <div className="editor-tools">
               <h2>Sincronismo</h2>
+              {countGuide}
+              <p className="muted">Alvo do jogo: 24 FPS. Ajuste manualmente se a ação precisar de outra duração.</p>
               <Slider
                 label="FPS"
                 value={clip.fps}
@@ -814,7 +837,7 @@ export function AnimationWorkflow({
                   }))
                 }
               >
-                Usar timing de referência ({timing.fps} FPS)
+                Aplicar padrão 24 FPS
               </button>
               <label className="check">
                 <input
@@ -860,6 +883,7 @@ export function AnimationWorkflow({
             </div>
             <div className="editor-tools">
               <h2>Exportar animação</h2>
+              {countGuide}
               <div className="game-spec">
                 <strong>128 × 128 px</strong>
                 <small>Frame</small>

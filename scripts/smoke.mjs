@@ -52,6 +52,10 @@ await page
 const nav = page.getByRole("navigation", { name: "Módulos" });
 await nav.getByRole("button", { name: "Animação", exact: true }).click();
 
+await page.getByLabel("Estado", { exact: true }).selectOption("ATTACKING_JAB");
+await page.getByText("0 / 8 frames sugeridos", { exact: true }).waitFor();
+await page.getByLabel("Estado", { exact: true }).selectOption("IDLE");
+await page.getByText("0 / 24 frames sugeridos", { exact: true }).waitFor();
 await page.getByRole("button", { name: "Continuar: Importar" }).click();
 await page.locator("input[type=file]").setInputFiles([
   {
@@ -66,6 +70,7 @@ await page.locator("input[type=file]").setInputFiles([
   },
 ]);
 await page.getByText("2 frames na animação", { exact: true }).waitFor();
+await page.getByText("2 / 24 frames sugeridos", { exact: true }).waitFor();
 assert.match(
   await page.locator(".workflow-frames button").first().innerText(),
   /frame2/,
@@ -135,6 +140,8 @@ assert(z.file("public/background/phaseOneBackground.png"));
 assert(Object.keys(z.files).some((x) => /^scene\/layers\/.*\.png$/.test(x)));
 let m = JSON.parse(await z.file("spritelab-manifest.json").async("string"));
 assert.equal(m.animations[0].config.frameCount, 3);
+assert.equal(m.animations[0].animation.fps, 24);
+assert.equal(m.animations[0].animation.speed, 2.5);
 assert.equal(m.animations[0].cellWidth, 128);
 assert.equal(m.animations[0].cellHeight, 128);
 assert.equal(m.animations[0].config.columns, 3);

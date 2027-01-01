@@ -96,3 +96,19 @@ test("shared fit preserves pose size and anchors visible feet", () => {
   assert.equal(gs[1].y + (bounds[1].y + bounds[1].h) * gs[1].scale, 128);
   assert.equal(gs[1].scale * bounds[1].h, 63);
 });
+
+import { gameTiming } from "../src/spriteProfile.ts";
+test("24 FPS presets suggest action-specific counts and avoid forced loops", () => {
+  assert.equal(newClip().fps, 24);
+  const idle = gameTiming({ character: "Protagonista", name: "IDLE" });
+  const jab = gameTiming({ character: "Protagonista", name: "ATTACKING_JAB" });
+  const boss = gameTiming({ character: "bossTwo", name: "WINDING_UP" });
+  assert.equal(idle.fps, 24);
+  assert.equal(idle.suggestedFrames, 24);
+  assert.equal(idle.duration, 1);
+  assert.equal(idle.loop, true);
+  assert.equal(jab.suggestedFrames, 8);
+  assert.equal(jab.loop, false);
+  assert.equal(boss.suggestedFrames, 32);
+  assert.equal(boss.loop, false);
+});

@@ -50,61 +50,42 @@ export function gameProfile(character: string): SpriteProfile {
     targetHeight: 126,
   };
 }
+export const TARGET_FPS = 24;
 export function gameTiming(c: Pick<Clip, "character" | "name">) {
-  const profile = gameProfile(c.character),
-    speed: Record<string, number> = {
-      IDLE: 2,
-      WALKING: 1.5,
-      ATTACKING_JAB: 1.2,
-      ATTACKING_STRAIGHT: 1.2,
-      WINDING_UP: 2,
-      DODGING: 1.5,
-      HIT: 2,
-      DEAD: 4,
-    };
-  if (profile.name === "Capanga 1")
-    Object.assign(speed, {
-      IDLE: 3,
-      WALKING: 2.5,
-      ATTACKING_JAB: 1.2,
-      ATTACKING_STRAIGHT: 1,
-      WINDING_UP: 1.5,
-      DODGING: 1.8,
-      HIT: 2,
-      DEAD: 3,
-    });
-  if (profile.name === "Boss 1")
-    Object.assign(speed, {
-      IDLE: 4,
-      WALKING: 1.5,
-      ATTACKING_JAB: 1.5,
-      ATTACKING_STRAIGHT: 1.5,
-      WINDING_UP: 2,
-      DODGING: 1.5,
-      HIT: 2,
-      DEAD: 4,
-    });
-  if (profile.frames === 10)
-    Object.assign(speed, {
-      IDLE: 10,
-      WALKING: 6,
-      ATTACKING_JAB: 4,
-      ATTACKING_STRAIGHT: 5,
-      WINDING_UP: 8,
-      DODGING: 5,
-      HIT: 10,
-      DEAD: 12,
-    });
-  // Engine advances animation using accumulated 60 Hz-normalized ticks.
+  const profile = gameProfile(c.character);
+  // Design recommendations at 24 FPS, not the legacy game sheet sizes.
+  const counts: Record<string, number> = {
+    IDLE: 24,
+    WALKING: 12,
+    ATTACKING_JAB: 8,
+    ATTACKING_STRAIGHT: 10,
+    WINDING_UP: 24,
+    DODGING: 10,
+    HIT: 6,
+    DEAD: 20,
+  };
+  const isBoss = profile.name.startsWith("Boss");
+  if (isBoss) Object.assign(counts, {
+    WALKING: 16, ATTACKING_JAB: 12, ATTACKING_STRAIGHT: 16,
+    WINDING_UP: 32, DODGING: 12, HIT: 8, DEAD: 32,
+  });
+  const hints: Record<string, string> = {
+    IDLE: "Respiração, balanço e retorno suave à pose inicial.",
+    WALKING: "Ciclo completo de passos, sem repetir a primeira pose no final.",
+    ATTACKING_JAB: "Antecipação curta, impacto rápido e recuperação.",
+    ATTACKING_STRAIGHT: "Preparação, extensão do braço e retorno à guarda.",
+    WINDING_UP: "Preparação, ação especial e recuperação.",
+    DODGING: "Início rápido, deslocamento e retorno ao equilíbrio.",
+    HIT: "Reação curta ao impacto e recuperação.",
+    DEAD: "Perda de equilíbrio, queda e repouso final.",
+  };
+  const suggestedFrames = counts[c.name] ?? 12;
   return {
-    fps: Math.round(60 / (speed[c.name] || 2)),
-    loop: ![
-      "ATTACKING_JAB",
-      "ATTACKING_STRAIGHT",
-      "HIT",
-      "DEAD",
-      "DODGING",
-    ].includes(c.name),
+    fps: TARGET_FPS,
+    suggestedFrames,
+    duration: suggestedFrames / TARGET_FPS,
+    loop: ["IDLE", "WALKING"].includes(c.name),
+    hint: hints[c.name] ?? "Ajuste a duração conforme a ação.",
     profile,
   };
 }
