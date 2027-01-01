@@ -1,0 +1,124 @@
+import { chromium } from "playwright-core";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import JSZip from "jszip";
+const b = await chromium.launch({
+  executablePath: process.env.CHROMIUM_PATH || undefined,
+  args: [
+    "--no-sandbox",
+    "--disable-dev-shm-usage",
+    "--disable-gpu",
+    "--single-process",
+    "--no-zygote",
+  ],
+});
+const page = await b.newPage({
+  viewport: { width: 390, height: 844 },
+  acceptDownloads: true,
+  isMobile: true,
+  hasTouch: true,
+});
+page.setDefaultTimeout(5000);
+let errors = [];
+page.on("pageerror", (e) => errors.push(String(e)));
+console.log("goto");
+await page.goto("http://127.0.0.1:4173");
+await page.waitForTimeout(800);
+await page.getByRole("heading", { name: "Sprite Workshop" }).waitFor();
+const data = await page.evaluate(() => {
+  let c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 64;
+  let g = c.getContext("2d");
+  g.fillStyle = "white";
+  g.fillRect(0, 0, 128, 64);
+  g.fillStyle = "#334455";
+  g.fillRect(15, 8, 32, 50);
+  g.fillRect(78, 10, 30, 48);
+  return c.toDataURL().split(",")[1];
+});
+await page
+  .locator("input[type=file]")
+  .first()
+  .setInputFiles({
+    name: "test.png",
+    mimeType: "image/png",
+    buffer: Buffer.from(data, "base64"),
+  });
+await page
+  .locator(".assetlist button")
+  .filter({ hasText: "test.png" })
+  .waitFor();
+await page.getByLabel("Colunas", { exact: true }).fill("2");
+await page.getByRole("button", { name: "Dividir grade" }).click();
+await page.getByRole("heading", { name: "Animation Lab" }).waitFor();
+assert.equal(await page.locator(".timeline button").count(), 2);
+await page.getByRole("button", { name: "Duplicar" }).click();
+assert.equal(await page.locator(".timeline button").count(), 3);
+await page.getByTitle("Desfazer").click();
+assert.equal(await page.locator(".timeline button").count(), 2);
+await page.getByTitle("Refazer").click();
+assert.equal(await page.locator(".timeline button").count(), 3);
+await page.getByText("Ataque ativo (vermelho)").click();
+await page
+  .getByRole("button", { name: "Cenários", exact: false })
+  .first()
+  .click();
+await page
+  .getByRole("button", { name: "Camada da imagem selecionada" })
+  .click();
+assert.equal(await page.locator(".layer").count(), 1);
+await page.getByRole("button", { name: "Composição" }).click();
+await page.getByLabel("Ferramenta de toque").selectOption("spawn");
+await page.locator(".surface").click();
+await page.getByLabel("Ferramenta de toque").selectOption("collision");
+await page.locator(".surface").click();
+await page
+  .getByRole("button", { name: "IA", exact: false })
+  .filter({ hasText: "✦" })
+  .click();
+await page.getByRole("button", { name: "Salvar na biblioteca" }).click();
+assert.equal(await page.locator(".savedPrompt").count(), 1);
+await page
+  .getByRole("button", { name: "Exportar pacote do jogo" })
+  .scrollIntoViewIfNeeded();
+let d = page.waitForEvent("download");
+await page.getByRole("button", { name: "Exportar pacote do jogo" }).click();
+let dl = await d;
+let z = await JSZip.loadAsync(await fs.readFile(await dl.path()));
+assert(z.file("public/sprite/player/playerOneIdle.png"));
+assert(z.file("public/background/phaseOneBackground.png"));
+assert(Object.keys(z.files).some((x) => /^scene\/layers\/.*\.png$/.test(x)));
+let m = JSON.parse(await z.file("spritelab-manifest.json").async("string"));
+assert.equal(m.animations[0].config.frameCount, 3);
+assert.equal(m.scene.spawns.length, 1);
+assert.equal(m.scene.collisions.length, 1);
+await page.waitForTimeout(550);
+await page.reload();
+await page
+  .locator(".assetlist button")
+  .filter({ hasText: "test.png" })
+  .waitFor();
+for (const size of [
+  { width: 390, height: 844 },
+  { width: 844, height: 390 },
+]) {
+  await page.setViewportSize(size);
+  for (const tab of ["Sprites", "Animação", "Cenários", "Composição"]) {
+    await page
+      .getByRole("navigation")
+      .getByRole("button", { name: tab })
+      .click();
+    assert(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth + 2,
+      ),
+      tab + " overflow " + size.width,
+    );
+  }
+}
+assert.deepEqual(errors, []);
+console.log(
+  "PASS: import, grid, undo/redo, hitbox, layers, spawn, collision, prompt, ZIP content, IndexedDB reload and 2 mobile layouts",
+);
+await b.close();
