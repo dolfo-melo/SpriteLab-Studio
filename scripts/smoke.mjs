@@ -52,9 +52,10 @@ await page
 const nav = page.getByRole("navigation", { name: "Módulos" });
 await nav.getByRole("button", { name: "Animação", exact: true }).click();
 
-await page.getByLabel("Estado", { exact: true }).selectOption("ATTACKING_JAB");
+const stateSelect = page.locator("select").filter({ has: page.locator('option[value="ATTACKING_JAB"]') });
+await stateSelect.selectOption("ATTACKING_JAB");
 await page.getByText("0 / 8 frames sugeridos", { exact: true }).waitFor();
-await page.getByLabel("Estado", { exact: true }).selectOption("IDLE");
+await stateSelect.selectOption("IDLE");
 await page.getByText("0 / 24 frames sugeridos", { exact: true }).waitFor();
 await page.getByRole("button", { name: "Continuar: Importar" }).click();
 await page.locator("input[type=file]").setInputFiles([
