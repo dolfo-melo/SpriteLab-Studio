@@ -1,0 +1,27 @@
+name: SpriteLab validation
+on:
+  pull_request:
+  push:
+    branches: ['feature/spritelab-v0.4-alpha']
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright-core install --with-deps chromium
+      - name: Browser smoke test
+        run: |
+          npm run preview -- --host 127.0.0.1 --port 4173 &
+          sleep 3
+          npm run test:browser
+      - uses: actions/upload-artifact@v4
+        with:
+          name: spritelab-v0.4-alpha-web
+          path: dist/
